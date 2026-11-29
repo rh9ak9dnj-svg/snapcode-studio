@@ -173,7 +173,7 @@ function main(): void {
       ratio: '16:9',
       title: 'snapshot.py',
       watermark: {
-        text: '@doking',
+        text: '@pixelforge-studio',
         position: 'bottom-right' as WatermarkPosition,
         color: '#ffffff',
         fontSize: 13,
@@ -195,7 +195,7 @@ function main(): void {
       padding: 36,
       margin: 56,
       watermark: {
-        text: '@doking',
+        text: '@pixelforge-studio',
         position: 'bottom-left' as WatermarkPosition,
         color: '#ffffff',
         fontSize: 13,
