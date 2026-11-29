@@ -51,8 +51,8 @@ git push -u origin main
 ## 3. Visual Studio Marketplace
 
 1. Create a publisher at <https://marketplace.visualstudio.com/manage>.
-   The `publisher` field in `package.json` is **doking34** — change it to your
-   real publisher id if it differs.
+   The `publisher` field in `package.json` is **pixelforge-studio** — change it
+   to your real publisher id if it differs.
 2. Create a Personal Access Token (Marketplace → Manage scope) and sign in:
 
    ```bash

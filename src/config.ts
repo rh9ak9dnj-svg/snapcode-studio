@@ -23,7 +23,7 @@ export const PRODUCT = {
   proName: 'SnapCode Studio Pro',
   priceLabel: '$9',
   priceNote: 'one-time',
-  vendor: 'doking',
+  vendor: 'pixelforge-studio',
   supportEmail: '',
 } as const;
 
