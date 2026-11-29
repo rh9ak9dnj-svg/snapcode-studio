@@ -1,0 +1,8 @@
+node_modules/
+dist/
+out/
+*.vsix
+.env
+.DS_Store
+media/*.map
+test/tmp/

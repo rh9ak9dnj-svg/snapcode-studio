@@ -1,0 +1,232 @@
+{
+  "name": "snapcode-studio",
+  "displayName": "SnapCode Studio",
+  "description": "Turn selected code into beautiful, theme-accurate screenshots. One shortcut, straight to your clipboard.",
+  "version": "0.1.0",
+  "publisher": "doking34",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rh9ak9dnj-svg/snapcode-studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rh9ak9dnj-svg/snapcode-studio/issues"
+  },
+  "homepage": "https://github.com/rh9ak9dnj-svg/snapcode-studio#readme",
+  "icon": "icon.png",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "screenshot",
+    "code",
+    "image",
+    "png",
+    "svg",
+    "share",
+    "presentation",
+    "social"
+  ],
+  "pricing": "Free",
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onCommand:snapcode.openStudio",
+    "onCommand:snapcode.quickCopy",
+    "onCommand:snapcode.activateLicense",
+    "onCommand:snapcode.deactivateLicense",
+    "onCommand:snapcode.licenseStatus",
+    "onCommand:snapcode.buyPro"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "snapcode.openStudio",
+        "title": "Open Studio",
+        "category": "SnapCode"
+      },
+      {
+        "command": "snapcode.quickCopy",
+        "title": "Quick Copy to Clipboard",
+        "category": "SnapCode"
+      },
+      {
+        "command": "snapcode.activateLicense",
+        "title": "Activate Pro License",
+        "category": "SnapCode"
+      },
+      {
+        "command": "snapcode.deactivateLicense",
+        "title": "Deactivate Pro License",
+        "category": "SnapCode"
+      },
+      {
+        "command": "snapcode.licenseStatus",
+        "title": "License Status",
+        "category": "SnapCode"
+      },
+      {
+        "command": "snapcode.buyPro",
+        "title": "Buy Pro License",
+        "category": "SnapCode"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "snapcode.quickCopy",
+        "key": "ctrl+alt+s",
+        "mac": "cmd+alt+s",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "snapcode.openStudio",
+        "key": "ctrl+alt+shift+s",
+        "mac": "cmd+alt+shift+s",
+        "when": "editorTextFocus"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "snapcode.openStudio",
+          "group": "snapcode@1",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "snapcode.quickCopy",
+          "group": "snapcode@2",
+          "when": "editorTextFocus"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "snapcode.openStudio",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "snapcode.quickCopy",
+          "when": "editorTextFocus"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SnapCode Studio",
+      "properties": {
+        "snapcodeStudio.fontFamily": {
+          "type": "string",
+          "default": "",
+          "description": "Font family for the rendered code. Leave empty to use the editor's font (editor.fontFamily)."
+        },
+        "snapcodeStudio.fontSize": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Font size in px for the rendered code. 0 uses editor.fontSize."
+        },
+        "snapcodeStudio.tabSize": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 16,
+          "description": "Tab width used to expand tabs before rendering. 0 uses the editor's tab size for the current file."
+        },
+        "snapcodeStudio.padding": {
+          "type": "number",
+          "default": 40,
+          "minimum": 8,
+          "maximum": 200,
+          "description": "Inner padding around the code, in CSS pixels."
+        },
+        "snapcodeStudio.margin": {
+          "type": "number",
+          "default": 48,
+          "minimum": 0,
+          "maximum": 240,
+          "description": "Outer margin around the window frame (the gradient background area), in CSS pixels."
+        },
+        "snapcodeStudio.showLineNumbers": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show line numbers in the captured image."
+        },
+        "snapcodeStudio.trimSelection": {
+          "type": "boolean",
+          "default": true,
+          "description": "Remove the common leading indentation of the selection so a nested block is centered nicely."
+        },
+        "snapcodeStudio.defaultBackground": {
+          "type": "string",
+          "default": "editor",
+          "description": "Background preset id used when the studio opens (e.g. \"editor\", \"aurora\"). Pro presets need a license."
+        },
+        "snapcodeStudio.defaultFrame": {
+          "type": "string",
+          "default": "basic",
+          "description": "Window frame used when the studio opens: basic, macos, windows, minimal, none."
+        },
+        "snapcodeStudio.defaultRatio": {
+          "type": "string",
+          "default": "auto",
+          "description": "Aspect ratio used when the studio opens: auto, 16:9, 4:5, 1:1."
+        },
+        "snapcodeStudio.watermark": {
+          "type": "string",
+          "default": "",
+          "description": "Default watermark text (for example your handle). Pro feature."
+        },
+        "snapcodeStudio.watermarkPosition": {
+          "type": "string",
+          "enum": [
+            "top-left",
+            "top-center",
+            "top-right",
+            "bottom-left",
+            "bottom-center",
+            "bottom-right"
+          ],
+          "default": "bottom-right",
+          "description": "Default watermark position. Pro feature."
+        },
+        "snapcodeStudio.saveDirectory": {
+          "type": "string",
+          "default": "",
+          "description": "Default folder for saved images. Leave empty for the first workspace folder (or your home folder)."
+        },
+        "snapcodeStudio.fileNamePattern": {
+          "type": "string",
+          "default": "snapcode-{yyyyMMdd}-{HHmmss}",
+          "description": "File name pattern for saved images. Supports {yyyy}, {MM}, {dd}, {HH}, {mm}, {ss}, {name} (file name) and {lang}."
+        },
+        "snapcodeStudio.licenseApiBase": {
+          "type": "string",
+          "default": "",
+          "description": "Override the Polar API base URL (advanced, mainly for testing). Leave empty to use https://api.polar.sh."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs --production",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "screenshots": "tsx scripts/make-assets.ts",
+    "package": "npm run build && npx @vscode/vsce package",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.15.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.2.2",
+    "esbuild": "^0.25.0",
+    "jsdom": "^31.0.1",
+    "jspdf": "^3.0.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,464 @@
+:root {
+  --snap-gap: 12px;
+  --snap-radius: 8px;
+  --snap-border: var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.25));
+  --snap-panel: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  --snap-muted: var(--vscode-descriptionForeground, #999);
+  --snap-text: var(--vscode-foreground, #ddd);
+  --snap-accent: var(--vscode-button-background, #0e639c);
+  --snap-accent-text: var(--vscode-button-foreground, #fff);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--snap-text);
+  background: var(--vscode-editor-background, #1e1e1e);
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+}
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--snap-gap);
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--snap-border);
+  background: var(--snap-panel);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.brand-mark {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #7f5af0, #2cb67d 55%, #ffd166);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--snap-border);
+  color: var(--snap-muted);
+}
+
+.badge.pro {
+  color: #1b1b1b;
+  background: linear-gradient(135deg, #ffd166, #ffb347);
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--snap-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom span {
+  min-width: 42px;
+  text-align: center;
+}
+
+.icon-button,
+.ghost-button {
+  border: 1px solid var(--snap-border);
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 3px 9px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.icon-button {
+  width: 26px;
+  padding: 3px 0;
+}
+
+.ghost-button:hover,
+.icon-button:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.15));
+}
+
+/* ---------- stage ---------- */
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(127, 90, 240, 0.06), transparent 45%),
+    radial-gradient(circle at 80% 70%, rgba(44, 182, 125, 0.05), transparent 45%);
+}
+
+.checker {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, 0.06) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128, 128, 128, 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.06) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.06) 75%);
+  background-size: 22px 22px;
+  background-position: 0 0, 0 11px, 11px -11px, -11px 0;
+  pointer-events: none;
+}
+
+#preview {
+  max-width: none;
+  display: block;
+  border-radius: 4px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.stage-message {
+  position: absolute;
+  color: var(--snap-muted);
+}
+
+/* ---------- controls ---------- */
+
+.controls {
+  border-top: 1px solid var(--snap-border);
+  background: var(--snap-panel);
+  padding: 12px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.control-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--snap-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field-compact select {
+  min-width: 118px;
+}
+
+select,
+input[type='text'] {
+  background: var(--vscode-dropdown-background, var(--vscode-input-background, #2a2a2a));
+  color: var(--vscode-dropdown-foreground, var(--snap-text));
+  border: 1px solid var(--vscode-dropdown-border, var(--snap-border));
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  outline: none;
+}
+
+input[type='text']:focus,
+select:focus {
+  border-color: var(--vscode-focusBorder, var(--snap-accent));
+}
+
+input[type='text']:disabled,
+select:disabled {
+  opacity: 0.5;
+}
+
+.chip-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: min(58vw, 720px);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--snap-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+
+.chip:hover {
+  border-color: var(--vscode-focusBorder, var(--snap-accent));
+  transform: translateY(-1px);
+}
+
+.chip.selected {
+  border-color: var(--vscode-focusBorder, var(--snap-accent));
+  box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, var(--snap-accent));
+}
+
+.chip.locked {
+  opacity: 0.72;
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.lock,
+.pro-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 209, 102, 0.18);
+  color: #ffd166;
+  border: 1px solid rgba(255, 209, 102, 0.35);
+}
+
+.watermark-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.watermark-controls input {
+  width: 170px;
+}
+
+/* switch */
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  width: 34px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.35);
+  transition: background 0.15s ease;
+}
+
+.switch span::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+
+.switch input:checked + span {
+  background: var(--vscode-button-background, #0e639c);
+}
+
+.switch input:checked + span::after {
+  transform: translateX(16px);
+}
+
+.field > label.switch {
+  display: inline-block;
+  width: 34px;
+  height: 18px;
+  font-size: 0;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* actions */
+
+.actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+button.primary,
+button.secondary {
+  font: inherit;
+  border-radius: 6px;
+  padding: 7px 14px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+button.primary {
+  background: var(--snap-accent);
+  color: var(--snap-accent-text);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  background: var(--vscode-button-hoverBackground, #1177bb);
+}
+
+button.secondary {
+  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.16));
+  color: var(--vscode-button-secondaryForeground, var(--snap-text));
+  border-color: var(--snap-border);
+}
+
+button.secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.26));
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.secondary.locked .pro-tag {
+  margin-left: 2px;
+}
+
+/* upsell */
+
+.upsell[hidden] {
+  display: none;
+}
+
+.upsell {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: var(--snap-radius);
+  border: 1px solid rgba(255, 209, 102, 0.35);
+  background: linear-gradient(135deg, rgba(255, 209, 102, 0.12), rgba(255, 122, 89, 0.08));
+}
+
+.upsell-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.upsell-text strong {
+  font-size: 13px;
+}
+
+.upsell-text span {
+  color: var(--snap-muted);
+  font-size: 12px;
+}
+
+.upsell-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* toast */
+
+.toast[hidden] {
+  display: none;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.92);
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  z-index: 20;
+  max-width: 70vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toast[data-kind='error'] {
+  background: var(--vscode-inputValidation-errorBackground, #5a1d1d);
+  border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+}
+
+@media (max-width: 720px) {
+  .actions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .chip-list {
+    max-width: 100%;
+  }
+}
