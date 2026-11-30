@@ -156,6 +156,10 @@ export POLAR_LICENSE_BENEFIT_ID="<optional benefit id, if you sell more than one
 npm run build
 ```
 
+
+
+`.env` (git-ignored, see `.env.example`) is read by the build as well, so `npm run build` and `npx @vscode/vsce package` both pick the values up without exporting them — `vsce` runs `vscode:prepublish` in a fresh shell, which used to be a silent trap. Real environment variables win over the file.
+
 Without `POLAR_ORGANIZATION_ID` the extension still runs fully on the Free plan; Pro activation reports that the build is not connected to a licence yet, and the marketplace checkout button stays disabled instead of pretending to work.
 
 `npm run screenshots` regenerates `icon.png` and every marketplace image by running the real render pipeline (`SNAPCODE_ASSET_DEBUG=1` also keeps the composed SVG next to each PNG).

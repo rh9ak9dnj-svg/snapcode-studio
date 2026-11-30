@@ -15,16 +15,40 @@
 //                              organization sells more than one license product)
 //   POLAR_API_BASE             optional API base, defaults to https://api.polar.sh
 import * as esbuild from 'esbuild';
+import * as fs from 'node:fs';
 import process from 'node:process';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 
+/**
+ * Local builds may keep Polar values in a git-ignored `.env` (see
+ * `.env.example`). Reading it here means `npx @vscode/vsce package` — which
+ * runs `vscode:prepublish` in a fresh shell — does not silently ship a build
+ * with the checkout turned off. Real environment variables win over the file.
+ */
+function envFileValues() {
+  const values = {};
+  try {
+    for (const line of fs.readFileSync('.env', 'utf8').split('\n')) {
+      const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
+      if (!match) continue;
+      values[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
+    }
+  } catch {
+    // No .env: a build without payments, which is fine for development.
+  }
+  return values;
+}
+
+const fromFile = envFileValues();
+const envValue = (key) => process.env[key] ?? fromFile[key] ?? '';
+
 const polar = {
-  organizationId: process.env.POLAR_ORGANIZATION_ID ?? '',
-  checkoutUrl: process.env.POLAR_CHECKOUT_URL ?? '',
-  benefitId: process.env.POLAR_LICENSE_BENEFIT_ID ?? '',
-  apiBase: process.env.POLAR_API_BASE ?? '',
+  organizationId: envValue('POLAR_ORGANIZATION_ID'),
+  checkoutUrl: envValue('POLAR_CHECKOUT_URL'),
+  benefitId: envValue('POLAR_LICENSE_BENEFIT_ID'),
+  apiBase: envValue('POLAR_API_BASE'),
 };
 
 if (production) {

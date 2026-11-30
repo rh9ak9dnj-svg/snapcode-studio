@@ -16,7 +16,9 @@ buildable and packageable; these steps only connect it to your accounts.
    - **Checkout link**: the product's checkout URL (`https://polar.sh/<you>/<product>`).
    - **Benefit ID** (recommended when you sell more than one licence product):
      the benefit's id in the product's benefits list.
-4. Rebuild with them:
+4. Put them in `.env` (git-ignored) or export them. `esbuild.mjs` reads `.env`
+   itself, so `npx @vscode/vsce package` embeds them even though `vsce` runs
+   `vscode:prepublish` in a fresh shell. Rebuild with them:
 
    ```bash
    export POLAR_ORGANIZATION_ID="…"
