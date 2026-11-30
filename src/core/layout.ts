@@ -12,6 +12,7 @@ import {
   findFrame,
   findRatio,
   GradientStop,
+  normalizeHexColor,
   RenderOptions,
   resolveBackgroundStops,
   SnapDocument,
@@ -25,6 +26,8 @@ export interface RenderTheme {
   border: string;
   titleBar: string;
   shadow: string;
+  /** Editor line highlight colour; derived from the background when absent. */
+  lineHighlight?: string;
 }
 
 export interface MeasureContext {
@@ -49,6 +52,10 @@ export interface LayoutLine {
   number: string | null;
   numberX: number;
   runs: LayoutRun[];
+  /** This line is in the highlighted set. */
+  highlighted: boolean;
+  /** Another line is highlighted and this one is pushed back. */
+  dimmed: boolean;
 }
 
 export interface LayoutWindow {
@@ -71,6 +78,21 @@ export interface LayoutWatermark {
   opacity: number;
 }
 
+export interface LayoutBackground {
+  kind: 'gradient' | 'solid' | 'transparent';
+  angle: number;
+  stops: GradientStop[];
+  /** Present for solid backgrounds. */
+  color?: string;
+}
+
+export interface LayoutHighlight {
+  /** Band colour drawn behind highlighted lines. */
+  color: string;
+  /** Opacity applied to the lines that are not highlighted. */
+  dimOpacity: number;
+}
+
 export interface Layout {
   canvasWidth: number;
   canvasHeight: number;
@@ -86,16 +108,18 @@ export interface Layout {
   lineHeight: number;
   fontFamily: string;
   lines: LayoutLine[];
-  background: { angle: number; stops: GradientStop[] };
+  background: LayoutBackground;
   theme: RenderTheme;
   frame: FrameStyle;
   title: string;
   shadow: boolean;
   watermark: LayoutWatermark | null;
+  highlight: LayoutHighlight | null;
 }
 
 const WATERMARK_OFFSET = 24;
 const GUTTER_GAP = 16;
+const HIGHLIGHT_DIM_OPACITY = 0.32;
 
 export function watermarkGeometry(
   watermark: WatermarkOptions | null,
@@ -127,7 +151,59 @@ export function watermarkGeometry(
   };
 }
 
-export function layoutDocument(
+/** Parse #rgb / #rrggbb into [r, g, b] or null. */
+function rgbOf(color: string): [number, number, number] | null {
+  const hex = normalizeHexColor(color);
+  if (!hex) return null;
+  return [
+    Number.parseInt(hex.slice(1, 3), 16),
+    Number.parseInt(hex.slice(3, 5), 16),
+    Number.parseInt(hex.slice(5, 7), 16),
+  ];
+}
+
+/** Perceived brightness of a theme background, 0 (black) to 1 (white). */
+function brightnessOf(color: string): number {
+  const rgb = rgbOf(color);
+  if (!rgb) return 0;
+  const [r, g, b] = rgb;
+  return (r * 299 + g * 587 + b * 114) / 255000;
+}
+
+/** Highlight band colour that stays visible on dark and light themes. */
+export function highlightBandColor(theme: RenderTheme): string {
+  if (theme.lineHighlight && theme.lineHighlight.trim().length > 0) {
+    return theme.lineHighlight;
+  }
+  return brightnessOf(theme.background) > 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.09)';
+}
+
+function resolveLayoutBackground(options: RenderOptions, theme: RenderTheme): LayoutBackground {
+  if (options.transparentBackground) {
+    return { kind: 'transparent', angle: 0, stops: [] };
+  }
+  const custom = normalizeHexColor(options.customBackground);
+  if (custom) {
+    return {
+      kind: 'solid',
+      angle: 0,
+      color: custom,
+      stops: [
+        { offset: 0, color: custom },
+        { offset: 1, color: custom },
+      ],
+    };
+  }
+  const preset = findBackground(options.backgroundId);
+  return {
+    kind: 'gradient',
+    angle: preset.angle,
+    stops: resolveBackgroundStops(preset, theme.background),
+  };
+}
+
+/** Lay out at the natural content size (optionally forced to an aspect ratio). */
+function layoutBase(
   doc: SnapDocument,
   options: RenderOptions,
   theme: RenderTheme,
@@ -138,6 +214,11 @@ export function layoutDocument(
   const fontSize = options.fontSize;
   const lineHeight = options.lineHeight;
   const padding = options.padding;
+
+  const highlightSet = new Set(
+    (options.highlightedLines ?? []).filter((line) => Number.isFinite(line)),
+  );
+  const hasHighlight = highlightSet.size > 0;
 
   const numberLabels = options.showLineNumbers ? lines.map((line) => String(line.number)) : [];
   const numberWidth = numberLabels.reduce(
@@ -176,7 +257,7 @@ export function layoutDocument(
   let canvasHeight = windowHeight + margin * 2;
 
   const ratio = findRatio(options.ratio);
-  if (ratio.value) {
+  if (ratio.value && !ratio.width) {
     if (canvasWidth / canvasHeight < ratio.value) {
       canvasWidth = canvasHeight * ratio.value;
     } else {
@@ -207,16 +288,19 @@ export function layoutDocument(
       x += run.width;
       return placed;
     });
+    const highlighted = highlightSet.has(line.number);
     return {
       top: round2(top),
       baseline: round2(top + (lineHeight - fontSize) / 2 + metrics.ascent),
       number: options.showLineNumbers ? String(line.number) : null,
       numberX: round2(codeX - GUTTER_GAP),
       runs,
+      highlighted,
+      dimmed: hasHighlight && !highlighted,
     };
   });
 
-  const background = findBackground(options.backgroundId);
+  const background = resolveLayoutBackground(options, theme);
   const watermark = watermarkGeometry(options.watermark, canvasWidth, canvasHeight);
 
   return {
@@ -242,16 +326,86 @@ export function layoutDocument(
     lineHeight,
     fontFamily: options.fontFamily,
     lines: layoutLines,
-    background: {
-      angle: background.angle,
-      stops: resolveBackgroundStops(background, theme.background),
-    },
+    background,
     theme,
     frame: options.frame,
-    title: options.title,
+    title: options.showTitle === false ? '' : options.title,
     shadow: options.shadow,
     watermark,
+    highlight: hasHighlight
+      ? { color: highlightBandColor(theme), dimOpacity: HIGHLIGHT_DIM_OPACITY }
+      : null,
   };
+}
+
+/**
+ * Scale a natural-size layout so it sits balanced inside an exact canvas.
+ * Everything (font, padding, chrome, watermark) grows or shrinks together, so
+ * a 1080×1350 post does not end up with a tiny card floating in empty space.
+ */
+function fitToCanvas(base: Layout, options: RenderOptions, width: number, height: number): Layout {
+  const scale = clamp(Math.min(width / base.canvasWidth, height / base.canvasHeight), 0.15, 3);
+  const scaled = (value: number): number => round2(value * scale);
+  const offsetX = (width - base.canvasWidth * scale) / 2;
+  const offsetY = (height - base.canvasHeight * scale) / 2;
+
+  const watermarkOptions = options.watermark
+    ? { ...options.watermark, fontSize: round2(options.watermark.fontSize * scale) }
+    : null;
+
+  return {
+    ...base,
+    canvasWidth: width,
+    canvasHeight: height,
+    window: {
+      ...base.window,
+      x: round2(base.window.x * scale + offsetX),
+      y: round2(base.window.y * scale + offsetY),
+      width: scaled(base.window.width),
+      height: scaled(base.window.height),
+      radius: scaled(base.window.radius),
+      chromeHeight: scaled(base.window.chromeHeight),
+    },
+    codeX: round2(base.codeX * scale + offsetX),
+    codeTop: round2(base.codeTop * scale + offsetY),
+    codeWidth: scaled(base.codeWidth),
+    codeHeight: scaled(base.codeHeight),
+    gutterWidth: scaled(base.gutterWidth),
+    padding: scaled(base.padding),
+    margin: scaled(base.margin),
+    fontSize: scaled(base.fontSize),
+    lineHeight: scaled(base.lineHeight),
+    lines: base.lines.map((line) => ({
+      ...line,
+      top: round2(line.top * scale + offsetY),
+      baseline: round2(line.baseline * scale + offsetY),
+      numberX: round2(line.numberX * scale + offsetX),
+      runs: line.runs.map((run) => ({
+        ...run,
+        x: round2(run.x * scale + offsetX),
+        width: scaled(run.width),
+      })),
+    })),
+    watermark: watermarkGeometry(watermarkOptions, width, height),
+  };
+}
+
+export function layoutDocument(
+  doc: SnapDocument,
+  options: RenderOptions,
+  theme: RenderTheme,
+  metrics: MeasureContext,
+): Layout {
+  const base = layoutBase(doc, options, theme, metrics);
+  const preset = findRatio(options.ratio);
+  if (preset.width && preset.height) {
+    return fitToCanvas(base, options, preset.width, preset.height);
+  }
+  return base;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function codeHeightOrZero(contentHeight: number, padding: number): number {

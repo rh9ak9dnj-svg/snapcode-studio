@@ -79,7 +79,7 @@ test('open studio captures the selection, resolves the theme and sends a render 
   assert.equal(payload.plan.pro, false);
   assert.ok(payload.presets.backgrounds.length >= 13);
   assert.equal(payload.presets.frames.length, 5);
-  assert.equal(payload.presets.ratios.length, 4);
+  assert.equal(payload.presets.ratios.length, 8);
 });
 
 test('quick copy asks the webview to copy automatically', async () => {
@@ -125,4 +125,136 @@ test('deactivate reports the free plan when no key is stored', async () => {
   state.infoMessages.length = 0;
   await state.commands.get('snapcode.deactivateLicense')!();
   assert.ok(state.infoMessages.some((message) => /Free plan/i.test(message)));
+});
+
+test('a stored font size never overrides the editor the snippet came from', async () => {
+  state.editor = fakeEditor(['const x = 1;', 'const y = 2;']);
+  state.globalState.set('snapcode.studio.lastOptions', {
+    fontSize: 40,
+    fontFamily: 'Comic Sans MS',
+    lineHeight: 72,
+    padding: 120,
+    margin: 5,
+    showLineNumbers: false,
+    backgroundId: 'aurora',
+    frame: 'macos',
+    ratio: '16:9',
+  });
+  state.messages.length = 0;
+  await state.commands.get('snapcode.openStudio')!();
+  const load = state.messages.find((message) => message.type === 'load');
+  const options = (load!.payload as {
+    options: {
+      fontSize: number;
+      fontFamily: string;
+      lineHeight: number;
+      padding: number;
+      margin: number;
+      showLineNumbers: boolean;
+      backgroundId: string;
+      frame: string;
+      ratio: string;
+      customBackground: string | null;
+      transparentBackground: boolean;
+      highlightedLines: number[];
+    };
+  }).options;
+  assert.equal(options.fontSize, 14, 'font size follows the editor');
+  assert.match(options.fontFamily, /Liberation Mono/);
+  assert.equal(options.lineHeight, 21);
+  assert.equal(options.padding, 40);
+  assert.equal(options.margin, 48);
+  assert.equal(options.showLineNumbers, true);
+  // Pro styling is still dropped on the free plan.
+  assert.equal(options.backgroundId, 'editor');
+  assert.equal(options.frame, 'basic');
+  assert.equal(options.ratio, 'auto');
+  assert.equal(options.customBackground, null);
+  assert.equal(options.transparentBackground, false);
+  assert.deepEqual(options.highlightedLines, []);
+});
+
+test('the options the studio sends back are stored as style only', async () => {
+  await state.commands.get('snapcode.openStudio')!();
+  await state.webviewMessageHandler!({
+    type: 'options-changed',
+    payload: {
+      fontSize: 99,
+      fontFamily: 'Nope',
+      padding: 1,
+      backgroundId: 'aurora',
+      frame: 'macos',
+      ratio: '1080x1350',
+      transparentBackground: true,
+      customBackground: '#112233',
+      showTitle: false,
+      title: 'build.ts',
+      highlightedLines: [2, 3],
+      watermark: null,
+    },
+  });
+  const stored = state.globalState.get('snapcode.studio.lastOptions') as Record<string, unknown>;
+  assert.equal(stored.backgroundId, 'aurora');
+  assert.equal(stored.frame, 'macos');
+  assert.equal(stored.ratio, '1080x1350');
+  assert.equal(stored.transparentBackground, true);
+  assert.equal(stored.customBackground, '#112233');
+  assert.equal(stored.showTitle, false);
+  assert.equal(stored.title, 'build.ts');
+  assert.equal(stored.fontSize, undefined, 'typography is never persisted');
+  assert.equal(stored.padding, undefined);
+});
+
+test('brand presets are saved to and deleted from globalState', async () => {
+  await state.commands.get('snapcode.openStudio')!();
+  state.messages.length = 0;
+  await state.webviewMessageHandler!({
+    type: 'save-template',
+    payload: { name: '  Launch post  ', options: { backgroundId: 'aurora', frame: 'macos', ratio: '1080x1350', fontSize: 99 } },
+  });
+  const stored = state.globalState.get('snapcode.studio.templates') as {
+    id: string;
+    name: string;
+    style: Record<string, unknown>;
+  }[];
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].name, 'Launch post');
+  assert.equal(stored[0].style.backgroundId, 'aurora');
+  assert.equal(stored[0].style.fontSize, undefined, 'presets never carry typography');
+  const posted = state.messages.filter((message) => message.type === 'templates').at(-1);
+  assert.equal((posted!.payload as { saved?: string }).saved, 'Launch post');
+
+  // Saving under the same name replaces instead of duplicating.
+  await state.webviewMessageHandler!({
+    type: 'save-template',
+    payload: { name: 'launch post', options: { frame: 'windows' } },
+  });
+  const replaced = state.globalState.get('snapcode.studio.templates') as { name: string; style: { frame?: string } }[];
+  assert.equal(replaced.length, 1);
+  assert.equal(replaced[0].style.frame, 'windows');
+
+  await state.webviewMessageHandler!({ type: 'delete-template', payload: { id: stored[0].id } });
+  assert.deepEqual(state.globalState.get('snapcode.studio.templates'), []);
+});
+
+test('the welcome message is shown once per install with the shortcut hint', async () => {
+  state.infoMessages.length = 0;
+  state.globalState.delete('snapcode.welcomeShown');
+  extension.activate(createContext(state, projectRoot));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(state.globalState.get('snapcode.welcomeShown'), true);
+  assert.ok(
+    state.infoMessages.some((message) => /Ctrl\+Alt\+S/.test(message) && /studio/i.test(message)),
+    'welcome message mentions the shortcut',
+  );
+
+  // A second activation in the same install stays quiet.
+  state.infoMessages.length = 0;
+  extension.activate(createContext(state, projectRoot));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(
+    state.infoMessages.some((message) => /Ctrl\+Alt\+S/.test(message)),
+    false,
+    'the welcome message is one-shot',
+  );
 });

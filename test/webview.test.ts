@@ -153,18 +153,223 @@ test('the webview builds every preset control', () => {
   assert.equal(badge?.textContent, 'Free');
 });
 
-test('a locked Pro background opens the upsell instead of applying', () => {
+function previewSvg(studio: { document: Document }): string {
+  const image = studio.document.getElementById('preview') as HTMLImageElement;
+  return decodeURIComponent(image.src.split(',')[1]);
+}
+
+test('a Pro background previews live on the free plan and locks the export', () => {
   const studio = createStudio({ pro: false });
   studio.load();
   const auroraChip = studio.document.querySelector('#background-list .chip[data-id="aurora"]') as HTMLButtonElement;
-  assert.ok(auroraChip.classList.contains('locked'));
+  assert.ok(auroraChip.classList.contains('pro-option'));
   auroraChip.click();
+
   const upsell = studio.document.getElementById('upsell') as HTMLElement;
   assert.equal(upsell.hidden, false);
-  assert.match(upsell.textContent ?? '', /Unlock Pro/);
-  assert.match(upsell.textContent ?? '', /\$9/);
-  // The selection did not change.
-  assert.equal(studio.document.querySelectorAll('#background-list .chip.selected').length, 1);
+  assert.match(upsell.textContent ?? '', /Pro preview — Unlock with Pro \(\$9\)/);
+  assert.match(upsell.textContent ?? '', /Get Pro/);
+  assert.match(upsell.textContent ?? '', /Activate key/);
+
+  // The canvas really shows the gradient now (controls are rebuilt, so the
+  // selected state is read from the fresh DOM).
+  assert.match(previewSvg(studio), /stop-color="#0f2027"/);
+  const selected = studio.document.querySelectorAll('#background-list .chip.selected');
+  assert.equal(selected.length, 1);
+  assert.equal((selected[0] as HTMLElement).dataset.id, 'aurora');
+
+  // Export is locked while the preview needs Pro.
+  const copy = studio.document.getElementById('copy') as HTMLButtonElement;
+  const savePng = studio.document.getElementById('save-png') as HTMLButtonElement;
+  assert.ok(copy.classList.contains('locked'));
+  assert.ok(savePng.classList.contains('locked'));
+  const hint = studio.document.getElementById('export-hint') as HTMLElement;
+  assert.equal(hint.hidden, false);
+  assert.match(hint.textContent ?? '', /Unlock with Pro/);
+  studio.posted.length = 0;
+  copy.click();
+  assert.equal(studio.posted.filter((message) => message.type === 'save').length, 0);
+});
+
+test('2x export is free and 3x/4x are Pro previews', () => {
+  const studio = createStudio({ pro: false });
+  studio.load();
+  const scale = studio.document.getElementById('scale-select') as HTMLSelectElement;
+  const labels = Array.from(scale.options).map((option) => option.textContent);
+  assert.deepEqual(labels, ['1× PNG', '2× PNG', '3× PNG (Pro)', '4× PNG (Pro)']);
+
+  scale.value = '2';
+  scale.dispatchEvent(new studio.window.Event('change'));
+  let copy = studio.document.getElementById('copy') as HTMLButtonElement;
+  assert.equal(copy.classList.contains('locked'), false);
+  assert.equal((studio.document.getElementById('upsell') as HTMLElement).hidden, true);
+
+  scale.value = '4';
+  scale.dispatchEvent(new studio.window.Event('change'));
+  copy = studio.document.getElementById('copy') as HTMLButtonElement;
+  assert.equal(copy.classList.contains('locked'), true);
+  assert.equal((studio.document.getElementById('upsell') as HTMLElement).hidden, false);
+});
+
+test('clicking a line chip highlights it and dims the rest', () => {
+  const studio = createStudio({ pro: false });
+  studio.load();
+  const chips = studio.document.querySelectorAll('#highlight-chips .line-chip');
+  assert.equal(chips.length, 2);
+  (chips[1] as HTMLButtonElement).click();
+  const svg = previewSvg(studio);
+  assert.match(svg, /fill="rgba\(255,255,255,0\.09\)"/);
+  assert.match(svg, /opacity="0\.32"/);
+  assert.ok(svg.includes('const'));
+  const selected = studio.document.querySelectorAll('#highlight-chips .line-chip.selected');
+  assert.equal(selected.length, 1);
+  assert.equal((selected[0] as HTMLElement).dataset.line, '2');
+  const change = studio.posted.filter((message) => message.type === 'options-changed').at(-1);
+  assert.deepEqual(
+    Array.from((change!.payload as { highlightedLines: number[] }).highlightedLines),
+    [2],
+  );
+});
+
+test('the highlight input accepts ranges', () => {
+  const studio = createStudio({ pro: true });
+  studio.load({
+    plan: { pro: true, priceLabel: '$9', priceNote: 'one-time', checkoutAvailable: true, licensingConfigured: true },
+  });
+  const input = studio.document.getElementById('highlight-input') as HTMLInputElement;
+  input.value = '1-2';
+  input.dispatchEvent(new studio.window.Event('change'));
+  const change = studio.posted.filter((message) => message.type === 'options-changed').at(-1);
+  assert.deepEqual(
+    Array.from((change!.payload as { highlightedLines: number[] }).highlightedLines),
+    [1, 2],
+  );
+});
+
+test('transparent and custom backgrounds reach the preview', () => {
+  const studio = createStudio({ pro: true });
+  studio.load({
+    plan: { pro: true, priceLabel: '$9', priceNote: 'one-time', checkoutAvailable: true, licensingConfigured: true },
+  });
+  const transparent = studio.document.getElementById('transparent-toggle') as HTMLInputElement;
+  transparent.checked = true;
+  transparent.dispatchEvent(new studio.window.Event('change'));
+  const transparentSvg = previewSvg(studio);
+  assert.ok(!transparentSvg.includes('url(#snap-bg)'));
+  assert.ok(!transparentSvg.includes('filter="url(#snap-shadow)"'));
+
+  const hex = studio.document.getElementById('custom-hex') as HTMLInputElement;
+  hex.value = '#112233';
+  hex.dispatchEvent(new studio.window.Event('change'));
+  const svg = previewSvg(studio);
+  assert.match(svg, /fill="#112233"/);
+  assert.equal(transparent.checked, false);
+});
+
+test('a custom window title can be typed and hidden', () => {
+  const studio = createStudio({ pro: true });
+  studio.load({
+    plan: { pro: true, priceLabel: '$9', priceNote: 'one-time', checkoutAvailable: true, licensingConfigured: true },
+    options: {
+      fontFamily: 'Liberation Mono',
+      fontSize: 14,
+      lineHeight: 21,
+      padding: 20,
+      margin: 24,
+      showLineNumbers: true,
+      backgroundId: 'editor',
+      customBackground: null,
+      transparentBackground: false,
+      frame: 'macos',
+      ratio: 'auto',
+      title: 'demo.ts',
+      showTitle: true,
+      highlightedLines: [],
+      shadow: true,
+      watermark: null,
+    },
+  });
+  assert.ok(previewSvg(studio).includes('demo.ts'));
+  const titleInput = studio.document.getElementById('title-text') as HTMLInputElement;
+  titleInput.value = 'billing.ts';
+  titleInput.dispatchEvent(new studio.window.Event('input'));
+  assert.ok(previewSvg(studio).includes('billing.ts'));
+
+  const toggle = studio.document.getElementById('title-toggle') as HTMLInputElement;
+  toggle.checked = false;
+  toggle.dispatchEvent(new studio.window.Event('change'));
+  assert.ok(!previewSvg(studio).includes('billing.ts'));
+});
+
+test('saved brand presets apply in one click', () => {
+  const studio = createStudio({ pro: true });
+  studio.load({
+    plan: { pro: true, priceLabel: '$9', priceNote: 'one-time', checkoutAvailable: true, licensingConfigured: true },
+    templates: [
+      {
+        id: 'tpl_1',
+        name: 'Launch post',
+        createdAt: 1,
+        style: { backgroundId: 'aurora', frame: 'macos', ratio: '1080x1350', showTitle: false },
+      },
+    ],
+  });
+  const select = studio.document.getElementById('template-select') as HTMLSelectElement;
+  assert.equal(select.options.length, 2);
+  select.value = 'tpl_1';
+  (studio.document.getElementById('template-apply') as HTMLButtonElement).click();
+  const svg = previewSvg(studio);
+  assert.match(svg, /stop-color="#0f2027"/);
+  assert.match(svg, /width="1080"/);
+  assert.match(svg, /#ff5f57/);
+  const change = studio.posted.filter((message) => message.type === 'options-changed').at(-1);
+  const options = change!.payload as { ratio: string; frame: string; showTitle: boolean };
+  assert.equal(options.ratio, '1080x1350');
+  assert.equal(options.frame, 'macos');
+  assert.equal(options.showTitle, false);
+});
+
+test('saving a preset posts the style and picking one to delete posts its id', () => {
+  const studio = createStudio({ pro: true });
+  studio.load({
+    plan: { pro: true, priceLabel: '$9', priceNote: 'one-time', checkoutAvailable: true, licensingConfigured: true },
+    templates: [{ id: 'tpl_1', name: 'Old', createdAt: 1, style: { frame: 'windows' } }],
+  });
+  studio.posted.length = 0;
+  const name = studio.document.getElementById('template-name') as HTMLInputElement;
+  name.value = 'My brand';
+  (studio.document.getElementById('template-save') as HTMLButtonElement).click();
+  const save = studio.posted.find((message) => message.type === 'save-template');
+  assert.ok(save);
+  assert.equal((save!.payload as { name: string }).name, 'My brand');
+  assert.equal((save!.payload as { options: { backgroundId: string } }).options.backgroundId, 'editor');
+
+  const select = studio.document.getElementById('template-select') as HTMLSelectElement;
+  select.value = 'tpl_1';
+  (studio.document.getElementById('template-delete') as HTMLButtonElement).click();
+  const remove = studio.posted.find((message) => message.type === 'delete-template');
+  assert.equal((remove!.payload as { id: string }).id, 'tpl_1');
+});
+
+test('studio keyboard shortcuts copy and save, but leave text fields alone', () => {
+  const studio = createStudio({ pro: false });
+  studio.load();
+  const press = (target: EventTarget, key: string) => {
+    const event = new studio.window.KeyboardEvent('keydown', {
+      key,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    return event;
+  };
+  assert.equal(press(studio.document.body, 'c').defaultPrevented, true);
+  assert.equal(press(studio.document.body, 's').defaultPrevented, true);
+
+  const input = studio.document.getElementById('watermark-text') as HTMLInputElement;
+  assert.equal(press(input, 'c').defaultPrevented, false);
+  assert.equal(press(input, 's').defaultPrevented, true);
 });
 
 test('with Pro the gradient applies, watermark renders and SVG export posts a save', () => {

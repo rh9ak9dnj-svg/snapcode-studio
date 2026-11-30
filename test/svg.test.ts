@@ -119,3 +119,89 @@ test('svg omits the shadow when disabled and keeps the border', () => {
   assert.ok(!output.includes('feDropShadow'));
   assert.match(output, /stroke="rgba\(255,255,255,0\.1\)"/);
 });
+
+test('svg paints highlight bands and dims the other lines', () => {
+  const document: SnapDocument = {
+    languageId: 'typescript',
+    languageName: 'typescript',
+    lines: [
+      { number: 1, tokens: [{ text: 'const a = 1;', scope: [], color: '#dddddd' }] },
+      { number: 2, tokens: [{ text: 'const b = 2;', scope: [], color: '#dddddd' }] },
+    ],
+  };
+  const layout = layoutDocument(
+    document,
+    {
+      ...DEFAULT_OPTIONS,
+      fontFamily: 'Test Mono',
+      fontSize: 14,
+      lineHeight: 21,
+      padding: 20,
+      margin: 30,
+      frame: 'basic',
+      backgroundId: 'aurora',
+      highlightedLines: [2],
+      watermark: null,
+    },
+    theme,
+    metrics,
+  );
+  const output = renderSvg(layout);
+  assert.match(output, /fill="rgba\(255,255,255,0\.09\)"/);
+  assert.match(output, /opacity="0\.32"/);
+  // Highlighted line keeps full strength.
+  assert.match(output, /fill="#dddddd" font-size="14" xml:space="preserve">const b = 2;<\/text>/);
+});
+
+test('svg leaves the canvas empty for a transparent background', () => {
+  const layout = layoutDocument(
+    { languageId: 'typescript', languageName: 'typescript', lines: [{ number: 1, tokens: [{ text: 'x', scope: [] }] }] },
+    {
+      ...DEFAULT_OPTIONS,
+      fontFamily: 'Test Mono',
+      fontSize: 14,
+      lineHeight: 21,
+      padding: 20,
+      margin: 30,
+      frame: 'basic',
+      backgroundId: 'aurora',
+      transparentBackground: true,
+      watermark: null,
+    },
+    theme,
+    metrics,
+  );
+  const output = renderSvg(layout);
+  assert.ok(!output.includes('url(#snap-bg)'));
+  assert.ok(!output.includes('feDropShadow'));
+  assert.match(output, /fill="#1e1e1e"/); // the code card itself is still painted
+});
+
+test('svg paints a solid custom background', () => {
+  const layout = layoutDocument(
+    { languageId: 'typescript', languageName: 'typescript', lines: [{ number: 1, tokens: [{ text: 'x', scope: [] }] }] },
+    {
+      ...DEFAULT_OPTIONS,
+      fontFamily: 'Test Mono',
+      fontSize: 14,
+      lineHeight: 21,
+      padding: 20,
+      margin: 30,
+      frame: 'basic',
+      backgroundId: 'editor',
+      customBackground: '#112233',
+      watermark: null,
+    },
+    theme,
+    metrics,
+  );
+  const output = renderSvg(layout);
+  assert.match(output, /<rect x="0" y="0" width="\d+" height="\d+" fill="#112233"\/>/);
+  assert.ok(!output.includes('url(#snap-bg)'));
+});
+
+test('svg omits the title when it is hidden', () => {
+  const output = svg({ frame: 'macos', title: 'example.ts', showTitle: false });
+  assert.ok(!output.includes('example.ts'));
+  assert.match(output, /#ff5f57/);
+});

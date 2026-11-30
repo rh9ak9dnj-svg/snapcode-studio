@@ -7,8 +7,9 @@ buildable and packageable; these steps only connect it to your accounts.
 
 1. Create the product **SnapCode Studio Pro** — one-time purchase, **$9**.
 2. Add a **License Keys** benefit to that product.
-   - Turn on **Limit Activations** (3 devices is a sensible default). SnapCode
-     only calls `activate` when the benefit has an activation limit.
+   - Turn on **Limit Activations** and set it to **3 devices**. SnapCode only
+     calls `activate` when the benefit has an activation limit, and the README,
+     the FAQ and the studio all promise three devices.
    - Optional: enable usage limits only if you plan to sell time-limited keys.
 3. Copy three values:
    - **Organization ID**: Polar → Settings → Identifiers.
@@ -19,7 +20,7 @@ buildable and packageable; these steps only connect it to your accounts.
 
    ```bash
    export POLAR_ORGANIZATION_ID="…"
-   export POLAR_CHECKOUT_URL="https://polar.sh/…"
+   export POLAR_CHECKOUT_URL="…"
    export POLAR_LICENSE_BENEFIT_ID="…"   # optional
    npm run build
    npx @vscode/vsce package
@@ -27,10 +28,16 @@ buildable and packageable; these steps only connect it to your accounts.
 
 5. Buy one real licence yourself and activate it in the Extension Development
    Host to confirm the round trip (validate → activate → status → deactivate).
+   Then release that device from the Polar dashboard and confirm the studio
+   recovers: the next check clears the stale activation id, revalidates the key
+   and reserves a new device instead of reporting the key as invalid.
 
 The extension only ever calls Polar's public customer-portal endpoints
 (`/v1/customer-portal/license-keys/validate|activate|deactivate`); no access
-token is shipped.
+token is shipped. A dead network never blocks the studio: the check times out
+after 4.5 s, the cached licence is used to paint, and the result only turns Pro
+off when Polar explicitly says the key is invalid or the 14-day offline grace
+has run out.
 
 ## 2. GitHub repository (README images)
 
@@ -43,7 +50,7 @@ when you publish, the screenshots in the Marketplace listing will be broken.
 ```bash
 git init
 git add .
-git commit -m "SnapCode Studio 0.1.0"
+git commit -m "SnapCode Studio 0.2.0"
 git remote add origin git@github.com:<you>/snapcode-studio.git
 git push -u origin main
 ```
@@ -71,17 +78,27 @@ git push -u origin main
 
 ## 4. Before every release
 
-- [ ] `npm test` passes (88 tests).
+- [ ] `npm test` passes (121 tests).
+- [ ] `npx tsc --noEmit` is clean.
 - [ ] `npm run build` has no errors and prints `polar: organization=set`.
-- [ ] `npx @vscode/vsce package` succeeds.
+- [ ] `npx @vscode/vsce package` succeeds and contains `dist/extension.js`,
+      `media/studio.js`, `media/pdf.js`, `media/studio.css` and the screenshots.
 - [ ] `CHANGELOG.md` has an entry for the new version and `package.json` version
       is bumped.
-- [ ] Trial the three flows in a clean VS Code profile: Quick Copy, Studio
-      export (PNG/SVG/PDF), licence activation.
+- [ ] `npm run screenshots` was run after visual changes, and every image in
+      `media/screenshots` was opened and checked for clipping.
+- [ ] Trial the four flows in a clean VS Code profile: Quick Copy (clipboard
+      really gets an image), Studio export (PNG/SVG/PDF), Pro preview banner,
+      licence activation and deactivation.
+- [ ] The five FAQ promises still match the build: $9 one-time, 14-day refund,
+      3 devices, 14-day offline grace, no telemetry.
 
 ## Notes
 
 - Keep `pricing` set to `"Free"` in `package.json`: the extension itself is free
   to install, and the $9 Pro tier is unlocked by the Polar licence key.
 - The Marketplace does not accept a `.vsix` larger than 100 MB; this package is
-  ~760 KB.
+  ~1.1 MB (the 800 KB PDF library is a separate file inside it, not part of the
+  initial webview bundle).
+- `SNAPCODE_ASSET_DEBUG=1 npm run screenshots` keeps the composed SVG next to
+  each PNG, which makes a layout problem in a screenshot easy to inspect.

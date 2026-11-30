@@ -2,6 +2,40 @@
 
 All notable changes to SnapCode Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] — 2026-11-30
+
+The commercial release: the clipboard path is now reliable, the editor's own typography can no longer be overridden by a stale setting, Pro has features worth $9, and every Pro control can be previewed before paying.
+
+### Fixed
+
+- **Clipboard copy no longer fails silently.** `Copy PNG` (and the automatic copy after Quick Copy) now waits for the webview to have focus and retries up to 15 times over ~2 seconds before giving up. The legacy path copies a `data:image/png;base64` URL instead of a `blob:` URL, so pasting into Slack, Notion, Figma, Docs and Word keeps the pixels. A toast is only shown when the copy really succeeded; on failure the studio says *“Clipboard blocked — click Copy PNG or press Ctrl+C”* instead of pretending.
+- **Saved settings no longer shrink or restyle the code.** Options restored from the last session are limited to the look (background, frame, ratio, title, highlight, watermark). Font family, font size, line height, padding, margin and line numbers always come from the editor the snippet was captured from.
+- **The licence check no longer blocks the studio.** The panel paints from a cached licence state immediately and revalidates in the background; a changed plan is pushed to the webview. A licence check now times out after 4.5 s.
+- **A released device activation is recovered.** If Polar answers `404` for a stored activation id (device removed in the dashboard, activation limit changed), the extension clears the stale id, validates the key itself and reserves a fresh activation instead of reporting a paid key as invalid.
+
+### Added
+
+- **Line highlight / focus mode** — click line numbers or type `5, 9-12`; highlighted lines get a band, the rest are dimmed (Pro).
+- **Transparent background and any hex background colour** (Pro) — real alpha channel in PNG and SVG, colour picker or hex input, checkerboard preview in the studio.
+- **Exact social sizes with balanced layout** (Pro) — 1080×1350, 1080×1080, 1200×630 and 1920×1080; the whole card (font, padding, frame, watermark) scales to sit large and centred instead of floating in empty margin.
+- **Brand presets** (Pro) — save the current style under a name in `globalState` and apply it in one click; delete when done.
+- **Editable or hidden window title.**
+- **Pro preview instead of dead controls** — every Pro control is clickable on the free plan and applies to the live canvas, with a banner (*“Pro preview — Unlock with Pro ($9)”*) plus `Get Pro` / `Activate key`, and a locked export while the preview needs Pro. Closing and reopening starts from free defaults.
+- **2× PNG is free**; only 3× and 4× stay Pro.
+- **Studio keyboard shortcuts** — <kbd>Ctrl/Cmd</kbd>+<kbd>C</kbd> copies the PNG and <kbd>Ctrl/Cmd</kbd>+<kbd>S</kbd> saves it, while text fields keep their normal behaviour.
+- **First-run welcome** with the shortcut hint and an `Open Studio` button, shown once per install.
+
+### Changed
+
+- **The studio is now a sidebar layout** — grouped panels (Background, Layout, Highlight, Watermark, Brand presets) beside a larger preview, with a sticky export row.
+- **jsPDF left the initial bundle.** The webview bundle dropped from 842 KB to 32 KB; jsPDF (~800 KB) ships as `media/pdf.js` and is injected only when *Save PDF* is used.
+- **Marketplace listing** — `displayName` is now *SnapCode Studio — Code Screenshots*, with a gallery banner, richer keywords (`codesnap`, `polacode`, `carbon`, `ray.so`, …), a `qna` link, a corrected competitor comparison, a FAQ (refund, devices, offline, privacy) and regenerated screenshots that show the real panel.
+- Polar licence checks are documented as 3 devices with a 14-day offline grace window.
+
+### Tests
+
+- 121 automated tests (up from 94): exact-size layouts and scaling, highlight bands and dimming, transparent/solid backgrounds, title hiding, preset parsing, hex parsing, Pro-preview banner and export lock, free 2× scale, keyboard shortcuts, template storage, editor-typography precedence, one-shot onboarding and stale-activation recovery.
+
 ## [0.1.0] — 2026-11-30
 
 First public release.
@@ -16,7 +50,7 @@ First public release.
 - **Pro styling**: 16 curated gradient backgrounds, macOS / Windows / Minimal / No-frame window styles, 16:9 / 4:5 / 1:1 aspect ratios, custom watermark with six positions.
 - **Polar licence support**: `SnapCode: Activate Pro License`, `SnapCode: Deactivate Pro License`, `SnapCode: License Status` and `SnapCode: Buy Pro License`, using Polar's public customer-portal license-key endpoints (`validate`, `activate`, `deactivate`). Keys are stored in VS Code SecretStorage, with a 24-hour check interval and a 14-day offline grace window.
 - **Settings** for fonts, spacing, line numbers, default presets, watermark, save directory and file-name pattern.
-- Build tooling: esbuild bundles, TypeScript type checking, 94 automated tests (normalisation, tokenizer, theme resolution, layout geometry, SVG output, Polar response parsing, presets, plus host-activation and webview DOM smoke tests against the real esbuild bundles) and `vsce` packaging.
+- Build tooling: esbuild bundles, TypeScript type checking, 94 automated tests and `vsce` packaging.
 
 ### Security
 

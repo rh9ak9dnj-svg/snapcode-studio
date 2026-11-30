@@ -2,6 +2,9 @@
  * SVG renderer. The same SVG is used for the live preview, for PNG
  * rasterisation inside the webview and for the vector (.svg) export, so what
  * the user sees is exactly what they get.
+ *
+ * `idPrefix` keeps the gradient/clip/shadow ids unique when several snapshots
+ * are composed into one document (marketing assets, docs).
  */
 
 import { gradientVector, Layout } from './layout';
@@ -112,8 +115,9 @@ function renderChrome(layout: Layout): string {
   return parts.join('');
 }
 
-export function renderSvg(layout: Layout): string {
+export function renderSvg(layout: Layout, idPrefix = 'snap'): string {
   const { window } = layout;
+  const id = (name: string): string => `${idPrefix}-${name}`;
   const vector = gradientVector(layout.background.angle);
   const stops = layout.background.stops
     .map(
@@ -126,32 +130,55 @@ export function renderSvg(layout: Layout): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.canvasWidth}" height="${layout.canvasHeight}" viewBox="0 0 ${layout.canvasWidth} ${layout.canvasHeight}" role="img" font-family="${escapeXml(layout.fontFamily)}" style="font-variant-ligatures:none">`,
   );
   parts.push('<defs>');
-  parts.push(
-    `<linearGradient id="snap-bg" x1="${vector.x1}" y1="${vector.y1}" x2="${vector.x2}" y2="${vector.y2}">${stops}</linearGradient>`,
-  );
-  if (layout.shadow) {
+  if (layout.background.kind === 'gradient') {
     parts.push(
-      `<filter id="snap-shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#000000" flood-opacity="0.35"/></filter>`,
+      `<linearGradient id="${id('bg')}" x1="${vector.x1}" y1="${vector.y1}" x2="${vector.x2}" y2="${vector.y2}">${stops}</linearGradient>`,
+    );
+  }
+  if (layout.shadow && layout.background.kind !== 'transparent') {
+    parts.push(
+      `<filter id="${id('shadow')}" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#000000" flood-opacity="0.35"/></filter>`,
     );
   }
   parts.push(
-    `<clipPath id="snap-clip"><rect x="${formatNumber(window.x)}" y="${formatNumber(window.y)}" width="${formatNumber(window.width)}" height="${formatNumber(window.height)}" rx="${formatNumber(window.radius)}"/></clipPath>`,
+    `<clipPath id="${id('clip')}"><rect x="${formatNumber(window.x)}" y="${formatNumber(window.y)}" width="${formatNumber(window.width)}" height="${formatNumber(window.height)}" rx="${formatNumber(window.radius)}"/></clipPath>`,
   );
   parts.push('</defs>');
 
-  // Background.
-  parts.push(
-    `<rect x="0" y="0" width="${layout.canvasWidth}" height="${layout.canvasHeight}" fill="url(#snap-bg)"/>`,
-  );
+  // Background: gradient, one solid colour, or nothing at all (transparent).
+  if (layout.background.kind === 'gradient') {
+    parts.push(
+      `<rect x="0" y="0" width="${layout.canvasWidth}" height="${layout.canvasHeight}" fill="url(#${id('bg')})"/>`,
+    );
+  } else if (layout.background.kind === 'solid') {
+    parts.push(
+      `<rect x="0" y="0" width="${layout.canvasWidth}" height="${layout.canvasHeight}" fill="${escapeXml(layout.background.color ?? '#000000')}"/>`,
+    );
+  }
 
   // Window body (shadow + rounded rectangle).
-  const filter = layout.shadow ? ' filter="url(#snap-shadow)"' : '';
+  const filter =
+    layout.shadow && layout.background.kind !== 'transparent'
+      ? ` filter="url(#${id('shadow')})"`
+      : '';
   parts.push(
     `<g${filter}><rect x="${formatNumber(window.x)}" y="${formatNumber(window.y)}" width="${formatNumber(window.width)}" height="${formatNumber(window.height)}" rx="${formatNumber(window.radius)}" fill="${escapeXml(layout.theme.background)}"/></g>`,
   );
 
   const clipped: string[] = [];
   clipped.push(renderChrome(layout));
+
+  // Highlight bands sit behind the text, across the full window width.
+  if (layout.highlight) {
+    for (const line of layout.lines) {
+      if (!line.highlighted) continue;
+      clipped.push(
+        `<rect x="${formatNumber(window.x)}" y="${formatNumber(line.top)}" width="${formatNumber(window.width)}" height="${formatNumber(layout.lineHeight)}" fill="${escapeXml(layout.highlight.color)}"/>`,
+      );
+    }
+  }
+
+  const dim = layout.highlight ? layout.highlight.dimOpacity : undefined;
 
   // Code.
   for (const line of layout.lines) {
@@ -161,6 +188,7 @@ export function renderSvg(layout: Layout): string {
           fill: layout.theme.lineNumber,
           fontSize: layout.fontSize * 0.92,
           anchor: 'end',
+          opacity: line.dimmed ? dim : undefined,
         }),
       );
     }
@@ -172,12 +200,13 @@ export function renderSvg(layout: Layout): string {
           fontSize: layout.fontSize,
           bold: run.bold,
           italic: run.italic,
+          opacity: line.dimmed ? dim : undefined,
         }),
       );
     }
   }
 
-  parts.push(`<g clip-path="url(#snap-clip)">${clipped.join('')}</g>`);
+  parts.push(`<g clip-path="url(#${id('clip')})">${clipped.join('')}</g>`);
 
   // Border on top of the content.
   if (window.borderWidth > 0) {

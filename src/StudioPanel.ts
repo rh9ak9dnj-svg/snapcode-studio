@@ -10,15 +10,53 @@ import {
   findBackground,
   findFrame,
   findRatio,
+  normalizeHexColor,
   RATIOS,
   RenderOptions,
   WATERMARK_POSITIONS,
+  WatermarkPosition,
 } from './core/model';
 import { LicenseManager, LicenseState } from './licensing/LicenseManager';
 import { Capture } from './vscode/editorSnapshot';
 import { webviewShell } from './webview/shell';
 
 const LAST_OPTIONS_KEY = 'snapcode.studio.lastOptions';
+const TEMPLATES_KEY = 'snapcode.studio.templates';
+const MAX_TEMPLATES = 20;
+
+/**
+ * Settings a visitor's previous session may restore. Typography and spacing
+ * (font, size, line height, padding, margin, line numbers) are deliberately
+ * absent: they always follow the editor the snippet was captured from.
+ */
+const STYLE_KEYS = [
+  'backgroundId',
+  'customBackground',
+  'transparentBackground',
+  'frame',
+  'ratio',
+  'title',
+  'showTitle',
+  'highlightedLines',
+  'watermark',
+] as const;
+
+const TEMPLATE_KEYS = [
+  'backgroundId',
+  'customBackground',
+  'transparentBackground',
+  'frame',
+  'ratio',
+  'showTitle',
+  'watermark',
+] as const;
+
+export interface TemplateEntry {
+  id: string;
+  name: string;
+  style: Partial<RenderOptions>;
+  createdAt: number;
+}
 
 interface WebviewMessage {
   type: string;
@@ -64,7 +102,7 @@ export class StudioPanel {
     this.panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'icon.png');
     this.panel.webview.html = this.html();
     this.panel.webview.onDidReceiveMessage(
-      (message: WebviewMessage) => void this.onMessage(message),
+      (message: WebviewMessage) => this.onMessage(message),
       undefined,
       this.disposables,
     );
@@ -106,21 +144,24 @@ export class StudioPanel {
     const scriptUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.context.extensionUri, 'media', 'studio.js'),
     );
+    // jsPDF is bundled separately and only fetched when PDF export is used.
+    const pdfUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'pdf.js'),
+    );
     return webviewShell({
       cspSource: webview.cspSource,
       nonce,
       styleUri: styleUri.toString(),
       scriptUri: scriptUri.toString(),
+      pdfUri: pdfUri.toString(),
     });
-  }
-
-  private async state(): Promise<LicenseState> {
-    return this.licenses.peek();
   }
 
   private async payload(): Promise<Record<string, unknown>> {
     const stored = this.context.globalState.get<Partial<RenderOptions>>(LAST_OPTIONS_KEY);
-    const pro = await this.licenses.isPro();
+    // Peek is network-free: the studio paints immediately and the licence is
+    // revalidated in the background (see revalidateInBackground).
+    const pro = (await this.licenses.peek()).pro;
     const options = this.mergeOptions(stored, pro);
     return {
       capture: {
@@ -145,6 +186,7 @@ export class StudioPanel {
         ratios: RATIOS,
         watermarkPositions: WATERMARK_POSITIONS,
       },
+      templates: this.templates(),
       plan: {
         pro,
         priceLabel: PRODUCT.priceLabel,
@@ -163,21 +205,45 @@ export class StudioPanel {
   }
 
   private mergeOptions(stored: Partial<RenderOptions> | undefined, pro: boolean): RenderOptions {
-    const base: RenderOptions = {
-      ...this.capture.options,
-      ...(stored ?? {}),
-      watermark: stored && 'watermark' in stored ? stored.watermark ?? null : this.capture.options.watermark,
-      title: this.capture.options.title,
-    };
+    const base: RenderOptions = { ...this.capture.options };
+    if (stored) {
+      for (const key of STYLE_KEYS) {
+        const value = (stored as Record<string, unknown>)[key];
+        if (value === undefined) continue;
+        (base as unknown as Record<string, unknown>)[key] = value;
+      }
+    }
+
+    // Typography and spacing always follow the current editor capture: a stale
+    // stored font size must never shrink the code in the screenshot.
+    const captureOptions = this.capture.options;
+    base.fontFamily = captureOptions.fontFamily;
+    base.fontSize = captureOptions.fontSize;
+    base.lineHeight = captureOptions.lineHeight;
+    base.padding = captureOptions.padding;
+    base.margin = captureOptions.margin;
+    base.showLineNumbers = captureOptions.showLineNumbers;
+
+    base.backgroundId = findBackground(base.backgroundId).id;
+    base.frame = findFrame(base.frame).id;
+    base.ratio = findRatio(base.ratio).id;
+    base.customBackground = normalizeHexColor(base.customBackground ?? null);
+    base.transparentBackground = base.transparentBackground === true;
+    base.showTitle = base.showTitle !== false;
+    base.highlightedLines = sanitizeLines(base.highlightedLines);
+    base.watermark = normalizeWatermark(base.watermark);
+    base.title = typeof base.title === 'string' ? base.title : captureOptions.title;
+
     if (!pro) {
       base.backgroundId = 'editor';
-      base.frame = findFrame('basic').id;
-      base.ratio = findRatio('auto').id;
+      base.customBackground = null;
+      base.transparentBackground = false;
+      base.frame = 'basic';
+      base.ratio = 'auto';
       base.watermark = null;
-    } else {
-      base.backgroundId = findBackground(base.backgroundId).id;
-      base.frame = findFrame(base.frame).id;
-      base.ratio = findRatio(base.ratio).id;
+      base.highlightedLines = [];
+      base.showTitle = true;
+      base.title = captureOptions.title;
     }
     return base;
   }
@@ -189,21 +255,91 @@ export class StudioPanel {
   private async sendCapture(autoCopy: boolean): Promise<void> {
     const payload = await this.payload();
     await this.panel.webview.postMessage({ type: 'load', payload: { ...payload, autoCopy } });
+    void this.revalidateInBackground();
+  }
+
+  /**
+   * Refresh the licence after the studio has painted. Only a change in plan is
+   * pushed back to the webview, and a slow network never delays the preview.
+   */
+  private async revalidateInBackground(): Promise<void> {
+    const before = await this.licenses.peek();
+    if (!before.keyMasked) return;
+    try {
+      const after = await this.licenses.refresh(false);
+      if (this.disposed) return;
+      if (after.pro !== before.pro) {
+        await this.sendPlan();
+      }
+    } catch {
+      // A licence check must never break the studio.
+    }
   }
 
   private async sendPlan(): Promise<void> {
-    const state = await this.state();
-    const pro = await this.licenses.isPro();
+    if (this.disposed) return;
+    const state: LicenseState = await this.licenses.peek();
     await this.panel.webview.postMessage({
       type: 'plan',
       payload: {
-        pro,
+        pro: state.pro,
         priceLabel: PRODUCT.priceLabel,
         priceNote: PRODUCT.priceNote,
         checkoutAvailable: checkoutUrl().length > 0,
         licensingConfigured: isLicensingReady(),
         state,
       },
+    });
+  }
+
+  private templates(): TemplateEntry[] {
+    const stored = this.context.globalState.get<TemplateEntry[]>(TEMPLATES_KEY) ?? [];
+    return Array.isArray(stored) ? stored : [];
+  }
+
+  private styleOf(
+    options: RenderOptions | Partial<RenderOptions>,
+    keys: readonly (keyof RenderOptions)[] = TEMPLATE_KEYS,
+  ): Partial<RenderOptions> {
+    const style: Record<string, unknown> = {};
+    for (const key of keys) {
+      const value = (options as Record<string, unknown>)[key];
+      if (value !== undefined) style[key] = value;
+    }
+    return style as Partial<RenderOptions>;
+  }
+
+  private async saveTemplate(name: unknown, options: unknown): Promise<string | undefined> {
+    const label = typeof name === 'string' ? name.trim().slice(0, 40) : '';
+    if (!label) return undefined;
+    const style = this.styleOf((options ?? {}) as Partial<RenderOptions>);
+    const existing = this.templates().filter(
+      (template) => template.name.toLowerCase() !== label.toLowerCase(),
+    );
+    const entry: TemplateEntry = {
+      id: `tpl_${Date.now().toString(36)}`,
+      name: label,
+      style,
+      createdAt: Date.now(),
+    };
+    const next = [entry, ...existing].slice(0, MAX_TEMPLATES);
+    await this.context.globalState.update(TEMPLATES_KEY, next);
+    await this.sendTemplates(label);
+    return label;
+  }
+
+  private async deleteTemplate(id: unknown): Promise<void> {
+    if (typeof id !== 'string') return;
+    const next = this.templates().filter((template) => template.id !== id);
+    await this.context.globalState.update(TEMPLATES_KEY, next);
+    await this.sendTemplates();
+  }
+
+  private async sendTemplates(saved?: string): Promise<void> {
+    if (this.disposed) return;
+    await this.panel.webview.postMessage({
+      type: 'templates',
+      payload: { templates: this.templates(), saved },
     });
   }
 
@@ -218,8 +354,16 @@ export class StudioPanel {
       case 'options-changed':
         await this.context.globalState.update(
           LAST_OPTIONS_KEY,
-          message.payload as Partial<RenderOptions>,
+          this.styleOf((message.payload ?? {}) as Partial<RenderOptions>, STYLE_KEYS),
         );
+        break;
+      case 'save-template': {
+        const payload = (message.payload ?? {}) as { name?: unknown; options?: unknown };
+        await this.saveTemplate(payload.name, payload.options);
+        break;
+      }
+      case 'delete-template':
+        await this.deleteTemplate((message.payload as { id?: unknown } | undefined)?.id);
         break;
       case 'copied':
         if (this.showOptions.autoCopy) {
@@ -296,4 +440,39 @@ export class StudioPanel {
     }
     this.panel.dispose();
   }
+}
+
+function sanitizeLines(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const lines = new Set<number>();
+  for (const entry of value) {
+    const parsed = typeof entry === 'number' ? entry : Number.parseInt(String(entry), 10);
+    if (Number.isFinite(parsed) && parsed > 0 && parsed < 1_000_000) {
+      lines.add(Math.floor(parsed));
+    }
+  }
+  return [...lines].sort((a, b) => a - b).slice(0, 400);
+}
+
+function normalizeWatermark(value: unknown): RenderOptions['watermark'] {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const text = typeof record.text === 'string' ? record.text.trim() : '';
+  if (!text) return null;
+  const position = WATERMARK_POSITIONS.some((entry) => entry.id === record.position)
+    ? (record.position as WatermarkPosition)
+    : 'bottom-right';
+  return {
+    text,
+    position,
+    color: typeof record.color === 'string' ? record.color : '#ffffff',
+    fontSize:
+      typeof record.fontSize === 'number' && Number.isFinite(record.fontSize)
+        ? record.fontSize
+        : 13,
+    opacity:
+      typeof record.opacity === 'number' && Number.isFinite(record.opacity)
+        ? Math.min(1, Math.max(0, record.opacity))
+        : 0.55,
+  };
 }

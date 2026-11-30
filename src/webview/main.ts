@@ -1,16 +1,19 @@
-import { jsPDF } from 'jspdf';
-
 import {
   BackgroundPreset,
   FrameStyle,
+  FREE_MAX_SCALE,
+  normalizeHexColor,
+  parseLineSelection,
   RatioId,
   RenderOptions,
   SnapDocument,
+  usesProStyle,
   WatermarkPosition,
 } from '../core/model';
 import { layoutDocument, Layout, RenderTheme } from '../core/layout';
 import { renderSvg } from '../core/svg';
 import { formatFileName } from '../core/text';
+import { loadJsPdf } from './pdf-loader';
 
 const vscode = acquireVsCodeApi();
 
@@ -23,7 +26,7 @@ declare function acquireVsCodeApi(): {
 interface PresetPayload {
   backgrounds: BackgroundPreset[];
   frames: { id: FrameStyle; name: string; pro: boolean }[];
-  ratios: { id: RatioId; name: string; pro: boolean }[];
+  ratios: { id: RatioId; name: string; pro: boolean; width?: number; height?: number }[];
   watermarkPositions: { id: WatermarkPosition; name: string }[];
 }
 
@@ -40,6 +43,13 @@ interface ThemePayload extends RenderTheme {
   name: string;
 }
 
+interface TemplateEntry {
+  id: string;
+  name: string;
+  style: Partial<RenderOptions>;
+  createdAt: number;
+}
+
 interface LoadPayload {
   capture: { document: SnapDocument; fileName: string; languageId: string };
   options: RenderOptions;
@@ -47,6 +57,7 @@ interface LoadPayload {
   presets: PresetPayload;
   plan: PlanPayload;
   meta: { appName: string; fileName: string; fileNamePattern?: string };
+  templates?: TemplateEntry[];
   autoCopy: boolean;
 }
 
@@ -59,10 +70,14 @@ interface AppState {
   theme: ThemePayload;
   presets: PresetPayload;
   plan: PlanPayload;
+  templates: TemplateEntry[];
   zoom: number | 'fit';
   autoCopyPending: boolean;
   layout: Layout | null;
   svg: string;
+  highlightDraft: string;
+  bannerReason: string | undefined;
+  bannerDismissed: boolean;
 }
 
 const state: AppState = {
@@ -80,38 +95,64 @@ const state: AppState = {
     checkoutAvailable: false,
     licensingConfigured: false,
   },
+  templates: [],
   zoom: 'fit',
   autoCopyPending: false,
   layout: null,
   svg: '',
+  highlightDraft: '',
+  bannerReason: undefined,
+  bannerDismissed: false,
 };
 
+function byId<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
 const el = {
-  stage: document.getElementById('stage') as HTMLElement,
-  preview: document.getElementById('preview') as HTMLImageElement,
-  message: document.getElementById('stage-message') as HTMLElement,
-  backgroundList: document.getElementById('background-list') as HTMLElement,
-  frameSelect: document.getElementById('frame-select') as HTMLSelectElement,
-  ratioSelect: document.getElementById('ratio-select') as HTMLSelectElement,
-  lineNumbers: document.getElementById('line-numbers') as HTMLInputElement,
-  watermarkText: document.getElementById('watermark-text') as HTMLInputElement,
-  watermarkPosition: document.getElementById('watermark-position') as HTMLSelectElement,
-  scaleSelect: document.getElementById('scale-select') as HTMLSelectElement,
-  copy: document.getElementById('copy') as HTMLButtonElement,
-  savePng: document.getElementById('save-png') as HTMLButtonElement,
-  saveSvg: document.getElementById('save-svg') as HTMLButtonElement,
-  savePdf: document.getElementById('save-pdf') as HTMLButtonElement,
-  upsell: document.getElementById('upsell') as HTMLElement,
-  toast: document.getElementById('toast') as HTMLElement,
-  planBadge: document.getElementById('plan-badge') as HTMLElement,
-  zoomLabel: document.getElementById('zoom-label') as HTMLElement,
-  zoomIn: document.getElementById('zoom-in') as HTMLButtonElement,
-  zoomOut: document.getElementById('zoom-out') as HTMLButtonElement,
-  zoomFit: document.getElementById('zoom-fit') as HTMLButtonElement,
+  stage: byId<HTMLElement>('stage'),
+  preview: byId<HTMLImageElement>('preview'),
+  message: byId<HTMLElement>('stage-message'),
+  backgroundList: byId<HTMLElement>('background-list'),
+  customColor: byId<HTMLInputElement>('custom-color'),
+  customHex: byId<HTMLInputElement>('custom-hex'),
+  transparentToggle: byId<HTMLInputElement>('transparent-toggle'),
+  frameSelect: byId<HTMLSelectElement>('frame-select'),
+  ratioSelect: byId<HTMLSelectElement>('ratio-select'),
+  scaleSelect: byId<HTMLSelectElement>('scale-select'),
+  lineNumbers: byId<HTMLInputElement>('line-numbers'),
+  titleText: byId<HTMLInputElement>('title-text'),
+  titleToggle: byId<HTMLInputElement>('title-toggle'),
+  highlightInput: byId<HTMLInputElement>('highlight-input'),
+  highlightChips: byId<HTMLElement>('highlight-chips'),
+  watermarkText: byId<HTMLInputElement>('watermark-text'),
+  watermarkPosition: byId<HTMLSelectElement>('watermark-position'),
+  templateName: byId<HTMLInputElement>('template-name'),
+  templateSelect: byId<HTMLSelectElement>('template-select'),
+  templateSave: byId<HTMLButtonElement>('template-save'),
+  templateApply: byId<HTMLButtonElement>('template-apply'),
+  templateDelete: byId<HTMLButtonElement>('template-delete'),
+  copy: byId<HTMLButtonElement>('copy'),
+  savePng: byId<HTMLButtonElement>('save-png'),
+  saveSvg: byId<HTMLButtonElement>('save-svg'),
+  savePdf: byId<HTMLButtonElement>('save-pdf'),
+  exportHint: byId<HTMLElement>('export-hint'),
+  upsell: byId<HTMLElement>('upsell'),
+  toast: byId<HTMLElement>('toast'),
+  planBadge: byId<HTMLElement>('plan-badge'),
+  zoomLabel: byId<HTMLElement>('zoom-label'),
+  zoomIn: byId<HTMLButtonElement>('zoom-in'),
+  zoomOut: byId<HTMLButtonElement>('zoom-out'),
+  zoomFit: byId<HTMLButtonElement>('zoom-fit'),
 };
 
 const measureCanvas = document.createElement('canvas');
 const measureContext = measureCanvas.getContext('2d');
+
+let selectedScale = 1;
+
+/** Above this many lines the chips become noise (and slow); the input still works. */
+const MAX_LINE_CHIPS = 140;
 
 function measure(text: string, style: { bold?: boolean; italic?: boolean }): number {
   if (!measureContext) return text.length * state.options.fontSize * 0.6;
@@ -143,6 +184,7 @@ function activeTheme(): RenderTheme {
     border: cssColor('--vscode-editorGroup-border', state.theme.border),
     titleBar: cssColor('--vscode-titleBar-activeBackground', state.theme.background),
     shadow: state.theme.shadow,
+    lineHighlight: cssColor('--vscode-editor-lineHighlightBackground', '') || undefined,
   };
 }
 
@@ -187,15 +229,40 @@ function showToast(message: string, kind: 'info' | 'error' = 'info'): void {
   }, 3200);
 }
 
-function showUpsell(reason?: string): void {
-  if (state.plan.pro) return;
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** A Pro look is being previewed on the free plan. */
+function proPreview(): boolean {
+  if (state.plan.pro || !state.options) return false;
+  return usesProStyle(state.options) || selectedScale > FREE_MAX_SCALE;
+}
+
+function renderUpsell(mode: 'preview' | 'action', reason?: string): void {
+  if (state.plan.pro) {
+    el.upsell.hidden = true;
+    return;
+  }
   el.upsell.hidden = false;
+  el.upsell.dataset.mode = mode;
   el.upsell.innerHTML = '';
+
   const text = document.createElement('div');
   text.className = 'upsell-text';
-  const configured = state.plan.licensingConfigured;
-  text.innerHTML = `<strong>Unlock Pro — ${state.plan.priceLabel} ${state.plan.priceNote}</strong>
-    <span>${reason ? `${escapeHtml(reason)} · ` : ''}Gradients, window frames, aspect ratios, watermark, SVG &amp; PDF export and 2×–4× PNG.</span>`;
+  const headline =
+    mode === 'preview'
+      ? `Pro preview — Unlock with Pro (${state.plan.priceLabel})`
+      : `Unlock Pro — ${state.plan.priceLabel} ${state.plan.priceNote}`;
+  const detail =
+    mode === 'preview'
+      ? `${reason ? `${escapeHtml(reason)} · ` : ''}You are seeing the real result. Exporting it needs Pro.`
+      : `${reason ? `${escapeHtml(reason)} · ` : ''}Gradients, frames, exact SNS sizes, line highlight, transparent background, brand presets, watermark, SVG &amp; PDF and 3×–4× PNG.`;
+  text.innerHTML = `<strong>${escapeHtml(headline)}</strong><span>${detail}</span>`;
   el.upsell.appendChild(text);
 
   const actions = document.createElement('div');
@@ -211,45 +278,67 @@ function showUpsell(reason?: string): void {
 
   const activate = document.createElement('button');
   activate.className = 'secondary';
-  activate.textContent = 'Enter license key';
-  activate.disabled = !configured;
-  if (!configured) activate.title = 'This build has no Polar organization id.';
+  activate.textContent = 'Activate key';
+  activate.disabled = !state.plan.licensingConfigured;
+  if (!state.plan.licensingConfigured) activate.title = 'This build has no Polar organization id.';
   activate.addEventListener('click', () => vscode.postMessage({ type: 'activate-license' }));
   actions.appendChild(activate);
 
-  const close = document.createElement('button');
-  close.className = 'ghost-button';
-  close.textContent = 'Not now';
-  close.addEventListener('click', () => {
-    el.upsell.hidden = true;
-  });
-  actions.appendChild(close);
+  if (mode === 'preview') {
+    const close = document.createElement('button');
+    close.className = 'ghost-button';
+    close.textContent = 'Hide';
+    close.title = 'Hide the banner; the export stays locked until you upgrade.';
+    close.addEventListener('click', () => {
+      state.bannerDismissed = true;
+      el.upsell.hidden = true;
+    });
+    actions.appendChild(close);
+  }
 
   el.upsell.appendChild(actions);
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function showUpsell(reason?: string): void {
+  if (state.plan.pro) return;
+  state.bannerReason = reason;
+  state.bannerDismissed = false;
+  renderUpsell(proPreview() ? 'preview' : 'action', reason);
 }
 
-function isProOnlyOption(options: RenderOptions): boolean {
-  const background = state.presets.backgrounds.find((b) => b.id === options.backgroundId);
-  const frame = state.presets.frames.find((f) => f.id === options.frame);
-  const ratio = state.presets.ratios.find((r) => r.id === options.ratio);
-  return Boolean(
-    background?.pro ||
-      frame?.pro ||
-      ratio?.pro ||
-      (options.watermark && options.watermark.text.trim().length > 0),
-  );
+function refreshBanner(): void {
+  if (state.plan.pro) {
+    el.upsell.hidden = true;
+    return;
+  }
+  if (proPreview() && !state.bannerDismissed) {
+    renderUpsell('preview', state.bannerReason);
+  } else if (!proPreview()) {
+    state.bannerReason = undefined;
+    el.upsell.hidden = true;
+  }
+}
+
+function exportLocked(): boolean {
+  return !state.plan.pro && proPreview();
+}
+
+function ensureExportAllowed(feature: string): boolean {
+  if (state.plan.pro) return true;
+  if (proPreview()) {
+    showUpsell(feature);
+    showToast(`Pro preview — unlock Pro (${state.plan.priceLabel}) to export`, 'error');
+    return false;
+  }
+  return true;
 }
 
 function buildControls(): void {
-  // Background chips.
+  if (!state.options) return;
+  const options = state.options;
+  const pro = state.plan.pro;
+
+  // Background chips (Pro presets stay clickable and preview live).
   el.backgroundList.innerHTML = '';
   for (const background of state.presets.backgrounds) {
     const chip = document.createElement('button');
@@ -274,44 +363,93 @@ function buildControls(): void {
       lock.textContent = 'Pro';
       chip.appendChild(lock);
     }
-    if (background.id === state.options.backgroundId) chip.classList.add('selected');
-    if (background.pro && !state.plan.pro) chip.classList.add('locked');
+    const selected =
+      !options.transparentBackground &&
+      !options.customBackground &&
+      background.id === options.backgroundId;
+    if (selected) chip.classList.add('selected');
+    if (background.pro && !pro) chip.classList.add('pro-option');
     chip.addEventListener('click', () => {
-      if (background.pro && !state.plan.pro) {
-        showUpsell(`${background.name} background`);
-        return;
-      }
-      state.options.backgroundId = background.id;
+      options.backgroundId = background.id;
+      options.customBackground = null;
+      options.transparentBackground = false;
       onChange();
     });
     el.backgroundList.appendChild(chip);
   }
+
+  const customHex = normalizeHexColor(options.customBackground);
+  // Only write the picker's value when it actually changed: rewriting it while
+  // the native colour dialog is open would reset the user's drag.
+  if (customHex && el.customColor.value.toLowerCase() !== customHex) {
+    el.customColor.value = customHex;
+  }
+  if (document.activeElement !== el.customHex) el.customHex.value = customHex ?? '';
+  el.customHex.classList.toggle('selected', Boolean(customHex) && !options.transparentBackground);
+  el.transparentToggle.checked = options.transparentBackground;
 
   // Frame select.
   el.frameSelect.innerHTML = '';
   for (const frame of state.presets.frames) {
     const option = document.createElement('option');
     option.value = frame.id;
-    option.textContent = frame.pro && !state.plan.pro ? `${frame.name} (Pro)` : frame.name;
-    option.disabled = frame.pro && !state.plan.pro && frame.id !== state.options.frame;
+    option.textContent = frame.pro && !pro ? `${frame.name} (Pro)` : frame.name;
     el.frameSelect.appendChild(option);
   }
-  el.frameSelect.value = state.options.frame;
+  el.frameSelect.value = options.frame;
 
-  // Ratio select.
+  // Size / ratio select.
   el.ratioSelect.innerHTML = '';
   for (const ratio of state.presets.ratios) {
     const option = document.createElement('option');
     option.value = ratio.id;
-    option.textContent = ratio.pro && !state.plan.pro ? `${ratio.name} (Pro)` : ratio.name;
-    option.disabled = ratio.pro && !state.plan.pro;
+    option.textContent = ratio.pro && !pro ? `${ratio.name} (Pro)` : ratio.name;
     el.ratioSelect.appendChild(option);
   }
-  el.ratioSelect.value = state.options.ratio;
+  el.ratioSelect.value = options.ratio;
 
-  // Watermark.
-  el.watermarkText.value = state.options.watermark?.text ?? '';
-  el.watermarkText.disabled = !state.plan.pro;
+  // Window title.
+  if (document.activeElement !== el.titleText) el.titleText.value = options.title ?? '';
+  el.titleText.disabled = options.showTitle === false;
+  el.titleToggle.checked = options.showTitle !== false;
+
+  // Line highlight.
+  if (document.activeElement !== el.highlightInput) {
+    el.highlightInput.value = state.highlightDraft;
+  }
+  el.highlightChips.innerHTML = '';
+  const highlighted = new Set(options.highlightedLines);
+  const chipLines = state.document.lines.slice(0, MAX_LINE_CHIPS);
+  if (state.document.lines.length > MAX_LINE_CHIPS) {
+    const note = document.createElement('span');
+    note.className = 'chip-note';
+    note.textContent = `${MAX_LINE_CHIPS}+ lines — use the field above`;
+    el.highlightChips.appendChild(note);
+  }
+  for (const line of chipLines) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'line-chip';
+    chip.dataset.line = String(line.number);
+    chip.textContent = String(line.number);
+    chip.title = `Toggle line ${line.number}`;
+    if (highlighted.has(line.number)) chip.classList.add('selected');
+    if (!pro) chip.classList.add('pro-option');
+    chip.addEventListener('click', () => {
+      const next = new Set(options.highlightedLines);
+      if (next.has(line.number)) next.delete(line.number);
+      else next.add(line.number);
+      options.highlightedLines = [...next].sort((a, b) => a - b);
+      state.highlightDraft = options.highlightedLines.join(', ');
+      onChange();
+    });
+    el.highlightChips.appendChild(chip);
+  }
+
+  // Watermark (read-only for free: clicking explains Pro instead of blocking).
+  if (document.activeElement !== el.watermarkText) {
+    el.watermarkText.value = options.watermark?.text ?? '';
+  }
   el.watermarkPosition.innerHTML = '';
   for (const position of state.presets.watermarkPositions) {
     const option = document.createElement('option');
@@ -319,36 +457,56 @@ function buildControls(): void {
     option.textContent = position.name;
     el.watermarkPosition.appendChild(option);
   }
-  el.watermarkPosition.value = state.options.watermark?.position ?? 'bottom-right';
-  el.watermarkPosition.disabled = !state.plan.pro;
+  el.watermarkPosition.value = options.watermark?.position ?? 'bottom-right';
 
-  // Scale.
+  // Export size: 1× and 2× are free, 3× and 4× need Pro.
   el.scaleSelect.innerHTML = '';
   for (const scale of [1, 2, 3, 4]) {
     const option = document.createElement('option');
     option.value = String(scale);
-    option.textContent = scale === 1 ? '1× (PNG)' : `${scale}× PNG${scale > 1 && !state.plan.pro ? ' (Pro)' : ''}`;
-    option.disabled = scale > 1 && !state.plan.pro;
+    option.textContent = `${scale}× PNG${scale > FREE_MAX_SCALE && !pro ? ' (Pro)' : ''}`;
     el.scaleSelect.appendChild(option);
   }
   el.scaleSelect.value = String(selectedScale);
 
-  el.lineNumbers.checked = state.options.showLineNumbers;
-  el.planBadge.textContent = state.plan.pro ? 'Pro' : 'Free';
-  el.planBadge.classList.toggle('pro', state.plan.pro);
+  el.lineNumbers.checked = options.showLineNumbers;
+  el.planBadge.textContent = pro ? 'Pro' : 'Free';
+  el.planBadge.classList.toggle('pro', pro);
 
-  el.saveSvg.classList.toggle('locked', !state.plan.pro);
-  el.savePdf.classList.toggle('locked', !state.plan.pro);
-  el.saveSvg.disabled = !state.plan.pro;
-  el.savePdf.disabled = !state.plan.pro;
+  // Brand presets.
+  el.templateSelect.innerHTML = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = state.templates.length > 0 ? 'Saved presets' : 'No presets yet';
+  el.templateSelect.appendChild(placeholder);
+  for (const template of state.templates) {
+    const option = document.createElement('option');
+    option.value = template.id;
+    option.textContent = template.name;
+    el.templateSelect.appendChild(option);
+  }
+  el.templateApply.disabled = state.templates.length === 0;
+  el.templateDelete.disabled = state.templates.length === 0;
+
+  // Export buttons.
+  const locked = exportLocked();
+  el.copy.classList.toggle('locked', locked);
+  el.savePng.classList.toggle('locked', locked);
+  el.saveSvg.classList.toggle('locked', !pro);
+  el.savePdf.classList.toggle('locked', !pro);
+  el.saveSvg.disabled = !pro;
+  el.savePdf.disabled = !pro;
+  el.exportHint.hidden = !locked;
+  el.exportHint.textContent = locked
+    ? `Pro preview — Unlock with Pro (${state.plan.priceLabel}) to export`
+    : '';
+
+  refreshBanner();
 }
 
-let selectedScale = 1;
-
 function onChange(): void {
-  if (isProOnlyOption(state.options) && !state.plan.pro) {
-    showUpsell();
-  }
+  // A fresh change re-opens the Pro banner even if it was hidden before.
+  state.bannerDismissed = false;
   buildControls();
   render();
   vscode.postMessage({ type: 'options-changed', payload: state.options });
@@ -356,9 +514,8 @@ function onChange(): void {
 
 function currentScale(): number {
   const parsed = Number.parseInt(el.scaleSelect.value, 10);
-  if (!Number.isFinite(parsed) || parsed < 1) return 1;
-  if (!state.plan.pro) return 1;
-  return Math.min(4, parsed);
+  const requested = Number.isFinite(parsed) ? Math.min(4, Math.max(1, parsed)) : 1;
+  return state.plan.pro ? requested : Math.min(requested, FREE_MAX_SCALE);
 }
 
 function suggestedName(): string {
@@ -414,49 +571,97 @@ async function rasterize(scale: number): Promise<{ canvas: HTMLCanvasElement; bl
   return { canvas, blob };
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/**
+ * Chromium only allows an image clipboard write while the document has focus,
+ * and the panel can still be grabbing it right after it opens. Retry for ~2 s
+ * before falling back to the execCommand path.
+ */
+async function writeClipboardSafely(blob: Blob): Promise<void> {
+  if (!navigator.clipboard?.write) {
+    throw new Error('the async clipboard API is unavailable');
+  }
+  const attempts = 15;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0) {
+      await delay(150);
+      window.focus();
+    }
+    if (!document.hasFocus()) {
+      lastError = new Error('the webview does not have focus');
+      continue;
+    }
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('clipboard write failed');
+}
+
 async function copyPng(): Promise<boolean> {
+  if (!state.options) return false;
+  if (!ensureExportAllowed('Copy PNG')) return false;
   const scale = currentScale();
+  const suffix = scale > 1 ? ` at ${scale}×` : '';
   try {
-    window.focus();
     const { blob } = await rasterize(scale);
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-    showToast(`Copied PNG to clipboard${scale > 1 ? ` at ${scale}×` : ''}`);
+    await writeClipboardSafely(blob);
+    showToast(`Copied PNG to clipboard${suffix}`);
     return true;
-  } catch {
+  } catch (asyncError) {
     try {
       await legacyCopy();
-      showToast('Copied PNG to clipboard');
+      showToast(`Copied PNG to clipboard${suffix}`);
       return true;
-    } catch (error) {
-      showToast(`Press “Copy PNG” (or Enter) to copy — ${String(error)}`, 'error');
+    } catch (fallbackError) {
+      showToast('Clipboard blocked — click Copy PNG or press Ctrl+C', 'error');
       el.copy.focus();
+      console.warn('SnapCode: clipboard copy failed', asyncError, fallbackError);
       return false;
     }
   }
 }
 
+/**
+ * Fallback for when the async clipboard API is refused: a Data URL is used
+ * instead of a blob: URL so apps that copy the HTML (Slack, Notion, Docs,
+ * Figma…) can still fetch the pixels from the clipboard.
+ */
 async function legacyCopy(): Promise<void> {
   const { blob } = await rasterize(currentScale());
-  const url = URL.createObjectURL(blob);
+  const dataUrl = `data:image/png;base64,${await blobToBase64(blob)}`;
   const handler = (event: ClipboardEvent) => {
-    event.clipboardData?.setData('text/html', `<img src="${url}" />`);
+    event.clipboardData?.setData('text/html', `<img src="${dataUrl}" alt="code screenshot" />`);
+    event.clipboardData?.setData('text/plain', 'SnapCode Studio screenshot');
     event.preventDefault();
   };
   document.addEventListener('copy', handler, { once: true });
   const element = document.createElement('div');
   element.contentEditable = 'true';
   element.style.position = 'fixed';
+  element.style.left = '-9999px';
   element.style.opacity = '0';
-  element.innerHTML = `<img src="${url}" />`;
+  element.innerHTML = `<img src="${dataUrl}" alt="" />`;
   document.body.appendChild(element);
   const range = document.createRange();
   range.selectNodeContents(element);
   const selection = window.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
-  const ok = document.execCommand('copy');
-  element.remove();
-  URL.revokeObjectURL(url);
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } finally {
+    selection?.removeAllRanges();
+    element.remove();
+  }
   if (!ok) throw new Error('clipboard is unavailable');
 }
 
@@ -471,6 +676,8 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 async function savePng(): Promise<void> {
+  if (!state.options) return;
+  if (!ensureExportAllowed('Save PNG')) return;
   try {
     const scale = currentScale();
     const { blob } = await rasterize(scale);
@@ -513,9 +720,10 @@ async function savePdf(): Promise<void> {
     const scale = Math.min(3, Math.max(2, currentScale()));
     const { canvas } = await rasterize(scale);
     const layout = state.layout!;
+    const JsPDF = await loadJsPdf();
     const dataUrl = canvas.toDataURL('image/png');
     const orientation = layout.canvasWidth >= layout.canvasHeight ? 'landscape' : 'portrait';
-    const pdf = new jsPDF({
+    const pdf = new JsPDF({
       orientation,
       unit: 'px',
       format: [layout.canvasWidth, layout.canvasHeight],
@@ -532,7 +740,7 @@ async function savePdf(): Promise<void> {
       undefined,
       'FAST',
     );
-    const buffer = pdf.output('arraybuffer') as ArrayBuffer;
+    const buffer = pdf.output('arraybuffer');
     const blob = new Blob([buffer], { type: 'application/pdf' });
     vscode.postMessage({
       type: 'save',
@@ -548,24 +756,39 @@ async function savePdf(): Promise<void> {
   }
 }
 
+function normalizeOptions(options: RenderOptions): RenderOptions {
+  return {
+    ...options,
+    customBackground: normalizeHexColor(options.customBackground ?? null),
+    transparentBackground: options.transparentBackground === true,
+    showTitle: options.showTitle !== false,
+    highlightedLines: Array.isArray(options.highlightedLines) ? options.highlightedLines : [],
+  };
+}
+
 function load(payload: LoadPayload): void {
   state.document = payload.capture.document;
   state.fileName = payload.capture.fileName;
   state.languageId = payload.capture.languageId;
   state.fileNamePattern =
     payload.meta?.fileNamePattern || 'snapcode-{yyyy}{MM}{dd}-{HH}{mm}{ss}';
-  state.options = payload.options;
+  state.options = normalizeOptions(payload.options);
   state.theme = payload.theme;
   state.presets = payload.presets;
   state.plan = payload.plan;
+  state.templates = payload.templates ?? [];
   state.autoCopyPending = payload.autoCopy === true;
   state.zoom = 'fit';
+  state.highlightDraft = state.options.highlightedLines.join(', ');
+  state.bannerReason = undefined;
+  state.bannerDismissed = false;
+  selectedScale = 1;
   buildControls();
   render();
   if (state.autoCopyPending) {
     state.autoCopyPending = false;
     // Give the panel a tick to take focus: Chromium only allows clipboard writes
-    // from a focused document.
+    // from a focused document. copyPng retries on its own as well.
     window.setTimeout(() => {
       void copyPng().then((ok) => vscode.postMessage({ type: 'copied', payload: { ok } }));
     }, 220);
@@ -573,75 +796,176 @@ function load(payload: LoadPayload): void {
 }
 
 function updatePlan(plan: PlanPayload): void {
+  const wasPro = state.plan.pro;
   state.plan = plan;
-  if (!plan.pro) {
+  if (!plan.pro && wasPro && state.options) {
+    // Losing Pro: fall back to the free-safe look so the studio never shows a
+    // locked preview it cannot export.
     state.options.backgroundId = 'editor';
+    state.options.customBackground = null;
+    state.options.transparentBackground = false;
     state.options.frame = 'basic';
     state.options.ratio = 'auto';
     state.options.watermark = null;
+    state.options.highlightedLines = [];
+    state.options.showTitle = true;
+    state.highlightDraft = '';
     el.upsell.hidden = true;
   }
   buildControls();
   render();
 }
 
+function updateTemplates(payload: { templates: TemplateEntry[]; saved?: string }): void {
+  state.templates = payload.templates ?? [];
+  buildControls();
+  if (payload.saved) {
+    state.bannerDismissed = false;
+    showToast(`Saved preset “${payload.saved}”`);
+  }
+}
+
+const TEMPLATE_STYLE_KEYS = [
+  'backgroundId',
+  'customBackground',
+  'transparentBackground',
+  'frame',
+  'ratio',
+  'showTitle',
+  'watermark',
+] as const;
+
+function applyTemplate(id: string): void {
+  const template = state.templates.find((entry) => entry.id === id);
+  if (!template || !state.options) return;
+  const options = state.options;
+  for (const key of TEMPLATE_STYLE_KEYS) {
+    const value = template.style[key];
+    if (value === undefined) continue;
+    (options as unknown as Record<string, unknown>)[key] = value;
+  }
+  options.customBackground = normalizeHexColor(options.customBackground ?? null);
+  options.transparentBackground = options.transparentBackground === true;
+  options.showTitle = options.showTitle !== false;
+  options.watermark = options.watermark ?? null;
+  state.bannerDismissed = false;
+  onChange();
+  showToast(`Applied preset “${template.name}”`);
+}
+
+function saveTemplate(): void {
+  const name = el.templateName.value.trim();
+  if (!name) {
+    showToast('Name the preset first', 'error');
+    el.templateName.focus();
+    return;
+  }
+  state.bannerDismissed = false;
+  vscode.postMessage({ type: 'save-template', payload: { name, options: state.options } });
+}
+
 function wire(): void {
-  el.frameSelect.addEventListener('change', () => {
-    const frame = state.presets.frames.find((f) => f.id === el.frameSelect.value);
-    if (frame?.pro && !state.plan.pro) {
-      showUpsell(`${frame.name} frame`);
-      buildControls();
-      return;
-    }
+  const applyFrame = (): void => {
+    if (!state.options) return;
     state.options.frame = el.frameSelect.value as FrameStyle;
     onChange();
-  });
+  };
+  el.frameSelect.addEventListener('change', applyFrame);
+
   el.ratioSelect.addEventListener('change', () => {
-    const ratio = state.presets.ratios.find((r) => r.id === el.ratioSelect.value);
-    if (ratio?.pro && !state.plan.pro) {
-      showUpsell(`${ratio.name} aspect ratio`);
-      buildControls();
-      return;
-    }
+    if (!state.options) return;
     state.options.ratio = el.ratioSelect.value as RatioId;
     onChange();
   });
-  el.lineNumbers.addEventListener('change', () => {
-    state.options.showLineNumbers = el.lineNumbers.checked;
-    onChange();
-  });
-  el.watermarkText.addEventListener('input', () => {
-    if (!state.plan.pro) {
-      showUpsell('Watermark');
-      el.watermarkText.value = '';
-      return;
-    }
-    const text = el.watermarkText.value.trim();
-    state.options.watermark = text
-      ? {
-          text,
-          position: (el.watermarkPosition.value as WatermarkPosition) ?? 'bottom-right',
-          color: state.theme.kind === 'dark' ? '#ffffff' : '#000000',
-          fontSize: Math.max(12, Math.round(state.options.fontSize * 0.9)),
-          opacity: 0.55,
-        }
-      : null;
-    onChange();
-  });
-  el.watermarkPosition.addEventListener('change', () => {
-    if (!state.options.watermark) return;
-    state.options.watermark.position = el.watermarkPosition.value as WatermarkPosition;
-    onChange();
-  });
+
   el.scaleSelect.addEventListener('change', () => {
-    if (currentScale() > 1 && !state.plan.pro) {
-      showUpsell('High-resolution export');
-      selectedScale = 1;
-    } else {
-      selectedScale = currentScale();
+    const parsed = Number.parseInt(el.scaleSelect.value, 10);
+    selectedScale = Number.isFinite(parsed) ? Math.min(4, Math.max(1, parsed)) : 1;
+    if (selectedScale > FREE_MAX_SCALE && !state.plan.pro) {
+      showUpsell(`${selectedScale}× export`);
     }
     buildControls();
   });
+
+  el.lineNumbers.addEventListener('change', () => {
+    if (!state.options) return;
+    state.options.showLineNumbers = el.lineNumbers.checked;
+    onChange();
+  });
+
+  el.customColor.addEventListener('input', () => {
+    if (!state.options) return;
+    state.options.customBackground = normalizeHexColor(el.customColor.value);
+    state.options.transparentBackground = false;
+    onChange();
+  });
+
+  el.customHex.addEventListener('change', () => {
+    if (!state.options) return;
+    const value = normalizeHexColor(el.customHex.value);
+    if (value) {
+      state.options.customBackground = value;
+      state.options.transparentBackground = false;
+    } else if (el.customHex.value.trim().length > 0) {
+      showToast('Use a hex colour like #1f6feb', 'error');
+    }
+    onChange();
+  });
+
+  el.transparentToggle.addEventListener('change', () => {
+    if (!state.options) return;
+    state.options.transparentBackground = el.transparentToggle.checked;
+    onChange();
+  });
+
+  el.titleText.addEventListener('input', () => {
+    if (!state.options) return;
+    state.options.title = el.titleText.value;
+    onChange();
+  });
+
+  el.titleToggle.addEventListener('change', () => {
+    if (!state.options) return;
+    state.options.showTitle = el.titleToggle.checked;
+    onChange();
+  });
+
+  el.highlightInput.addEventListener('input', () => {
+    state.highlightDraft = el.highlightInput.value;
+  });
+
+  el.highlightInput.addEventListener('change', () => {
+    if (!state.options) return;
+    const numbers = state.document.lines.map((line) => line.number);
+    const min = numbers.length > 0 ? Math.min(...numbers) : 1;
+    const max = numbers.length > 0 ? Math.max(...numbers) : 999_999;
+    state.options.highlightedLines = parseLineSelection(el.highlightInput.value, min, max);
+    state.highlightDraft = state.options.highlightedLines.join(', ');
+    onChange();
+  });
+
+  el.watermarkText.addEventListener('click', () => showUpsell('Watermark'));
+  el.watermarkText.addEventListener('focus', () => showUpsell('Watermark'));
+  el.watermarkPosition.addEventListener('change', () => {
+    if (!state.options?.watermark) {
+      showUpsell('Watermark');
+      return;
+    }
+    state.options.watermark.position = el.watermarkPosition.value as WatermarkPosition;
+    onChange();
+  });
+
+  el.templateSave.addEventListener('click', saveTemplate);
+  el.templateApply.addEventListener('click', () => {
+    if (el.templateSelect.value) applyTemplate(el.templateSelect.value);
+  });
+  el.templateDelete.addEventListener('click', () => {
+    const id = el.templateSelect.value;
+    if (!id) return;
+    vscode.postMessage({ type: 'delete-template', payload: { id } });
+    showToast('Preset deleted');
+  });
+
   el.copy.addEventListener('click', () => void copyPng());
   el.savePng.addEventListener('click', () => void savePng());
   el.saveSvg.addEventListener('click', () => saveSvg());
@@ -661,17 +985,46 @@ function wire(): void {
     applyZoom();
   });
   window.addEventListener('resize', () => applyZoom());
+  window.addEventListener('keydown', onKeyDown);
   window.addEventListener('message', (event: MessageEvent) => {
     const message = event.data as { type: string; payload?: unknown };
     if (message.type === 'load') {
       load(message.payload as LoadPayload);
     } else if (message.type === 'plan') {
       updatePlan(message.payload as PlanPayload);
+    } else if (message.type === 'templates') {
+      updateTemplates(
+        message.payload as { templates: TemplateEntry[]; saved?: string },
+      );
     } else if (message.type === 'saved') {
       const path = (message.payload as { path?: string })?.path ?? 'file';
       showToast(`Saved ${path.split(/[\\/]/).pop()}`);
     }
   });
+}
+
+/**
+ * Studio shortcuts: Ctrl/Cmd+C copies the PNG and Ctrl/Cmd+S saves it, even
+ * though the preview is an image rather than VS Code's editor. Text fields keep
+ * their normal behaviour so the user can copy a hex colour out of them.
+ */
+function onKeyDown(event: KeyboardEvent): void {
+  const modifier = event.ctrlKey || event.metaKey;
+  if (!modifier || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'c' && key !== 's') return;
+  const target = event.target as HTMLElement | null;
+  const typing = Boolean(target?.closest('input, textarea, select, [contenteditable="true"]'));
+  if (key === 'c') {
+    if (typing) return;
+    if (window.getSelection()?.toString()) return;
+    event.preventDefault();
+    void copyPng();
+    return;
+  }
+  event.preventDefault();
+  if (typing && target instanceof HTMLElement) target.blur();
+  void savePng();
 }
 
 async function boot(): Promise<void> {

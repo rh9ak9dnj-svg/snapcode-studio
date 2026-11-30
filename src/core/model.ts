@@ -15,7 +15,15 @@ export type WatermarkPosition =
   | 'bottom-center'
   | 'bottom-right';
 
-export type RatioId = 'auto' | '16:9' | '4:5' | '1:1';
+export type RatioId =
+  | 'auto'
+  | '16:9'
+  | '4:5'
+  | '1:1'
+  | '1080x1350'
+  | '1080x1080'
+  | '1200x630'
+  | '1920x1080';
 
 export interface SnapToken {
   /** Token text, already whitespace-expanded (tabs become spaces). */
@@ -56,9 +64,17 @@ export interface RenderOptions {
   margin: number;
   showLineNumbers: boolean;
   backgroundId: string;
+  /** Solid background colour (#rrggbb); wins over backgroundId when set. */
+  customBackground: string | null;
+  /** Export without a background (real alpha in PNG/SVG). */
+  transparentBackground: boolean;
   frame: FrameStyle;
   ratio: RatioId;
   title: string;
+  /** Hide the window title bar caption while keeping the frame. */
+  showTitle: boolean;
+  /** Document line numbers to spotlight; empty = no highlight. */
+  highlightedLines: number[];
   shadow: boolean;
   watermark: WatermarkOptions | null;
 }
@@ -296,13 +312,48 @@ export interface RatioPreset {
   pro: boolean;
   /** width / height, null for "fit the content". */
   value: number | null;
+  /** Exact export pixel size. When set, the card is scaled to sit balanced. */
+  width?: number;
+  height?: number;
 }
 
 export const RATIOS: RatioPreset[] = [
-  { id: 'auto', name: 'Auto', pro: false, value: null },
-  { id: '16:9', name: '16:9', pro: true, value: 16 / 9 },
-  { id: '4:5', name: '4:5', pro: true, value: 4 / 5 },
-  { id: '1:1', name: '1:1', pro: true, value: 1 },
+  { id: 'auto', name: 'Auto (fit content)', pro: false, value: null },
+  { id: '16:9', name: '16:9 (auto size)', pro: true, value: 16 / 9 },
+  { id: '4:5', name: '4:5 (auto size)', pro: true, value: 4 / 5 },
+  { id: '1:1', name: '1:1 (auto size)', pro: true, value: 1 },
+  {
+    id: '1080x1350',
+    name: '1080×1350 · IG / LinkedIn 4:5',
+    pro: true,
+    value: 1080 / 1350,
+    width: 1080,
+    height: 1350,
+  },
+  {
+    id: '1080x1080',
+    name: '1080×1080 · IG square',
+    pro: true,
+    value: 1,
+    width: 1080,
+    height: 1080,
+  },
+  {
+    id: '1200x630',
+    name: '1200×630 · X / Open Graph',
+    pro: true,
+    value: 1200 / 630,
+    width: 1200,
+    height: 630,
+  },
+  {
+    id: '1920x1080',
+    name: '1920×1080 · Slides 16:9',
+    pro: true,
+    value: 1920 / 1080,
+    width: 1920,
+    height: 1080,
+  },
 ];
 
 export function findRatio(id: string): RatioPreset {
@@ -319,7 +370,8 @@ export const WATERMARK_POSITIONS: { id: WatermarkPosition; name: string }[] = [
 ];
 
 /** Export scales offered in the studio, per plan. */
-export const FREE_SCALE = 1;
+export const FREE_SCALES = [1, 2];
+export const FREE_MAX_SCALE = 2;
 export const PRO_SCALES = [1, 2, 3, 4];
 
 export interface Plan {
@@ -338,6 +390,58 @@ export function isProRatio(id: string): boolean {
   return findRatio(id).pro;
 }
 
+/** Normalise user input such as "f93" or "#FF9933" to "#rrggbb". */
+export function normalizeHexColor(input: string | null | undefined): string | null {
+  if (!input) return null;
+  const value = input.trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(value)) {
+    return `#${value
+      .split('')
+      .map((char) => char + char)
+      .join('')}`.toLowerCase();
+  }
+  if (/^[0-9a-f]{6}$/i.test(value)) {
+    return `#${value}`.toLowerCase();
+  }
+  return null;
+}
+
+/**
+ * True when the current look needs Pro. Used by the studio to show the live
+ * preview with the export locked instead of blocking the control outright.
+ */
+export function usesProStyle(options: RenderOptions): boolean {
+  return Boolean(
+    isProBackground(options.backgroundId) ||
+      isProFrame(options.frame) ||
+      isProRatio(options.ratio) ||
+      options.transparentBackground ||
+      normalizeHexColor(options.customBackground) ||
+      options.highlightedLines.length > 0 ||
+      (options.watermark && options.watermark.text.trim().length > 0),
+  );
+}
+
+/** Parse "1, 3-5, 9" into sorted, unique line numbers. */
+export function parseLineSelection(input: string, min = 1, max = Number.MAX_SAFE_INTEGER): number[] {
+  const found = new Set<number>();
+  for (const piece of input.split(/[,\s]+/)) {
+    if (!piece) continue;
+    const range = /^(\d+)\s*[-–:]\s*(\d+)$/.exec(piece);
+    if (range) {
+      const start = Number.parseInt(range[1], 10);
+      const end = Number.parseInt(range[2], 10);
+      for (let line = Math.min(start, end); line <= Math.max(start, end); line += 1) {
+        if (line >= min && line <= max) found.add(line);
+      }
+      continue;
+    }
+    const value = Number.parseInt(piece, 10);
+    if (Number.isFinite(value) && value >= min && value <= max) found.add(value);
+  }
+  return [...found].sort((a, b) => a - b);
+}
+
 export const DEFAULT_OPTIONS: RenderOptions = {
   fontFamily: "'JetBrains Mono', 'Fira Code', Menlo, Monaco, 'Courier New', monospace",
   fontSize: 14,
@@ -346,9 +450,13 @@ export const DEFAULT_OPTIONS: RenderOptions = {
   margin: 48,
   showLineNumbers: true,
   backgroundId: 'editor',
+  customBackground: null,
+  transparentBackground: false,
   frame: 'basic',
   ratio: 'auto',
   title: 'snapcode.ts',
+  showTitle: true,
+  highlightedLines: [],
   shadow: true,
   watermark: null,
 };

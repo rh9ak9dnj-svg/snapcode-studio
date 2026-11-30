@@ -158,3 +158,113 @@ test('deactivating releases the device on Polar and clears local state', async (
   assert.equal(state.globalState.has('snapcode.license.state'), false);
   assert.ok(state.infoMessages.some((message) => /deactivated/.test(message)));
 });
+
+test('a stale device activation is reclaimed instead of reporting the key as invalid', async () => {
+  calls.length = 0;
+  responder = (url, body) => {
+    if (url.endsWith('/validate')) {
+      if (body.activation_id) {
+        return { status: 404, body: { detail: 'License key activation not found.' } };
+      }
+      return { status: 200, body: { status: 'granted', customer: { email: 'dev@example.com' } } };
+    }
+    if (url.endsWith('/activate')) {
+      return { status: 200, body: { id: 'act-new', label: String(body.label) } };
+    }
+    return { status: 404, body: { detail: 'unexpected call' } };
+  };
+  state.secrets.set('snapcode.license.key', 'ABCD-1234-EFGH');
+  state.globalState.set('snapcode.license.state', {
+    activationId: 'act-old',
+    lastValidatedAt: Date.now() - 25 * 3600_000,
+  });
+  state.infoMessages.length = 0;
+
+  await state.commands.get('snapcode.licenseStatus')!();
+
+  const validations = calls.filter((call) => call.url.endsWith('/validate'));
+  assert.equal(validations.length, 2, 'the key is validated once more without the stale id');
+  assert.equal(validations[0].body.activation_id, 'act-old');
+  assert.equal(validations[1].body.activation_id, undefined);
+  assert.ok(calls.some((call) => call.url.endsWith('/activate')), 'a fresh activation is reserved');
+
+  const stored = state.globalState.get('snapcode.license.state') as {
+    activationId?: string;
+    invalidReason?: string;
+  };
+  assert.equal(stored.activationId, 'act-new');
+  assert.equal(stored.invalidReason, undefined);
+  assert.ok(state.infoMessages.some((message) => /Pro is active/.test(message)));
+});
+
+test('a Pro studio restores its look from the last session but keeps the editor typography', async () => {
+  state.editor = fakeEditor(['const x = 1;']);
+  // Keep the cached licence fresh so the panel paints without a network call.
+  state.globalState.set('snapcode.license.state', {
+    activationId: 'act-new',
+    lastValidatedAt: Date.now(),
+  });
+  state.globalState.set('snapcode.studio.lastOptions', {
+    backgroundId: 'aurora',
+    frame: 'macos',
+    ratio: '1080x1350',
+    title: 'billing.ts',
+    showTitle: false,
+    transparentBackground: false,
+    customBackground: null,
+    highlightedLines: [1, 3],
+    watermark: {
+      text: '@doking',
+      position: 'bottom-left',
+      color: '#ffffff',
+      fontSize: 13,
+      opacity: 0.5,
+    },
+    // Stale typography that must be ignored.
+    fontSize: 60,
+    fontFamily: 'Comic Sans MS',
+    lineHeight: 90,
+    padding: 3,
+    margin: 1,
+    showLineNumbers: false,
+  });
+  state.messages.length = 0;
+  await state.commands.get('snapcode.openStudio')!();
+
+  const load = state.messages.find((message) => message.type === 'load');
+  assert.ok(load);
+  const payload = load!.payload as {
+    plan: { pro: boolean };
+    options: {
+      backgroundId: string;
+      frame: string;
+      ratio: string;
+      title: string;
+      showTitle: boolean;
+      highlightedLines: number[];
+      watermark: { text: string; position: string } | null;
+      fontSize: number;
+      fontFamily: string;
+      lineHeight: number;
+      padding: number;
+      margin: number;
+      showLineNumbers: boolean;
+    };
+  };
+  assert.equal(payload.plan.pro, true);
+  assert.equal(payload.options.backgroundId, 'aurora');
+  assert.equal(payload.options.frame, 'macos');
+  assert.equal(payload.options.ratio, '1080x1350');
+  assert.equal(payload.options.title, 'billing.ts');
+  assert.equal(payload.options.showTitle, false);
+  assert.deepEqual(Array.from(payload.options.highlightedLines), [1, 3]);
+  assert.equal(payload.options.watermark?.text, '@doking');
+  assert.equal(payload.options.watermark?.position, 'bottom-left');
+
+  assert.equal(payload.options.fontSize, 14);
+  assert.match(payload.options.fontFamily, /Liberation Mono/);
+  assert.equal(payload.options.lineHeight, 21);
+  assert.equal(payload.options.padding, 40);
+  assert.equal(payload.options.margin, 48);
+  assert.equal(payload.options.showLineNumbers, true);
+});

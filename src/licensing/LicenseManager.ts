@@ -23,6 +23,17 @@ import {
 const SECRET_KEY = 'snapcode.license.key';
 const STATE_KEY = 'snapcode.license.state';
 
+/**
+ * A licence check runs in the background of the studio, so it must never be
+ * allowed to hang: 4.5 s is enough for a healthy Polar response and short
+ * enough that a dead network does not keep the UI in a "checking" state.
+ */
+const VALIDATE_TIMEOUT_MS = 4500;
+
+function deviceLabel(): string {
+  return `${os.hostname()} · VS Code`;
+}
+
 interface StoredState {
   activationId?: string;
   email?: string;
@@ -168,10 +179,46 @@ export class LicenseManager {
     }
 
     try {
-      const response = await postJson(
-        buildValidateRequest(effectiveConfig(), key, stored.activationId),
+      const config = effectiveConfig();
+      const first = await postJson(
+        buildValidateRequest(config, key, stored.activationId),
+        VALIDATE_TIMEOUT_MS,
       );
-      const outcome = parseValidateResponse(response.status, response.body);
+      let outcome = parseValidateResponse(first.status, first.body);
+      let activationId = stored.activationId;
+
+      // 404 while an activation id is on file means the device activation was
+      // released on Polar's side (dashboard, activation limit change). Drop the
+      // stale id and validate the key itself once before calling it invalid.
+      if (!outcome.ok && first.status === 404 && stored.activationId) {
+        await this.writeStored({ activationId: undefined });
+        activationId = undefined;
+        const retry = await postJson(
+          buildValidateRequest(config, key, undefined),
+          VALIDATE_TIMEOUT_MS,
+        );
+        outcome = parseValidateResponse(retry.status, retry.body);
+        if (outcome.ok) {
+          // The key is alive: reserve a fresh activation for this install.
+          try {
+            const activationResponse = await postJson(
+              buildActivateRequest(config, key, deviceLabel()),
+              VALIDATE_TIMEOUT_MS,
+            );
+            const activated = parseActivateResponse(
+              activationResponse.status,
+              activationResponse.body,
+            );
+            if (activated.ok && activated.activationId) {
+              activationId = activated.activationId;
+              await this.writeStored({ activationId });
+            }
+          } catch {
+            // Validating without an activation id still unlocks Pro.
+          }
+        }
+      }
+
       if (outcome.ok) {
         const now = Date.now();
         await this.writeStored({
@@ -179,10 +226,12 @@ export class LicenseManager {
           invalidReason: undefined,
           email: outcome.customer?.email ?? stored.email,
           name: outcome.customer?.name ?? stored.name,
+          activationId,
         });
         return {
           ...base,
           pro: true,
+          activationId,
           email: outcome.customer?.email ?? stored.email,
           name: outcome.customer?.name ?? stored.name,
           lastValidatedAt: now,
@@ -206,9 +255,9 @@ export class LicenseManager {
     }
   }
 
+  /** Network-free plan check for UI code paths that must not block. */
   async isPro(): Promise<boolean> {
-    const state = await this.refresh(false);
-    return state.pro;
+    return (await this.peek()).pro;
   }
 
   async activate(rawKey?: string): Promise<ActivationResult> {
@@ -225,7 +274,7 @@ export class LicenseManager {
     }
 
     const config = effectiveConfig();
-    const label = `${os.hostname()} · VS Code`;
+    const label = deviceLabel();
     const stored = this.stored();
     const existingKey = await this.readKey();
     let activationId = existingKey === key ? stored.activationId : undefined;

@@ -9,6 +9,29 @@ import { invalidateThemeCache } from './vscode/themeResolver';
 
 let statusItem: vscode.StatusBarItem | undefined;
 
+const ONBOARDED_KEY = 'snapcode.welcomeShown';
+
+/**
+ * One-time welcome: the shortcut people miss, plus a button straight into the
+ * studio. Shown once per install, remembered in globalState.
+ */
+async function welcomeOnce(context: vscode.ExtensionContext): Promise<void> {
+  if (context.globalState.get<boolean>(ONBOARDED_KEY) === true) {
+    return;
+  }
+  await context.globalState.update(ONBOARDED_KEY, true);
+  const choice = await vscode.window.showInformationMessage(
+    'SnapCode Studio is ready — select code and press Ctrl+Alt+S (Cmd+Alt+S) to copy a screenshot. Ctrl+Alt+Shift+S opens the studio.',
+    'Open Studio',
+    `Get Pro — ${PRODUCT.priceLabel}`,
+  );
+  if (choice === 'Open Studio') {
+    await vscode.commands.executeCommand('snapcode.openStudio');
+  } else if (choice === `Get Pro — ${PRODUCT.priceLabel}`) {
+    await vscode.commands.executeCommand('snapcode.buyPro');
+  }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   const licenses = new LicenseManager(context);
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
@@ -143,6 +166,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   void refreshStatus();
+  void welcomeOnce(context);
 }
 
 export function deactivate(): void {

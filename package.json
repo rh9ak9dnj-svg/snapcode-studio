@@ -1,8 +1,8 @@
 {
   "name": "snapcode-studio",
-  "displayName": "SnapCode Studio",
+  "displayName": "SnapCode Studio — Code Screenshots",
   "description": "Turn selected code into beautiful, theme-accurate screenshots. One shortcut, straight to your clipboard.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "pixelforge-studio",
   "license": "MIT",
   "repository": {
@@ -14,6 +14,11 @@
   },
   "homepage": "https://github.com/rh9ak9dnj-svg/snapcode-studio#readme",
   "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#0f2027",
+    "theme": "dark"
+  },
+  "qna": "marketplace",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -22,14 +27,19 @@
     "Other"
   ],
   "keywords": [
+    "codesnap",
+    "polacode",
+    "carbon",
+    "ray.so",
+    "snippet",
+    "share code",
     "screenshot",
+    "code image",
     "code",
-    "image",
     "png",
     "svg",
-    "share",
-    "presentation",
-    "social"
+    "social",
+    "presentation"
   ],
   "pricing": "Free",
   "main": "./dist/extension.js",
@@ -170,7 +180,7 @@
         "snapcodeStudio.defaultRatio": {
           "type": "string",
           "default": "auto",
-          "description": "Aspect ratio used when the studio opens: auto, 16:9, 4:5, 1:1."
+          "description": "Aspect ratio or exact export size used when the studio opens: auto, 16:9, 4:5, 1:1, 1080x1350, 1080x1080, 1200x630, 1920x1080."
         },
         "snapcodeStudio.watermark": {
           "type": "string",

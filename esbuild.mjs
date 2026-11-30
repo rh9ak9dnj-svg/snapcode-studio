@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Build script for SnapCode Studio.
 //
-// Two bundles are produced:
+// Three bundles are produced:
 //   dist/extension.js  - the extension host (Node, CommonJS, `vscode` external)
 //   media/studio.js    - the studio webview (browser, IIFE)
+//   media/pdf.js       - jsPDF (~800 KB), injected only when a PDF is exported
 //
 // Polar account values are baked in at build time so that shipping a build
 // with real checkout simply means setting the environment variables and
@@ -60,6 +61,14 @@ const targets = [
     ...shared,
     entryPoints: ['src/webview/main.ts'],
     outfile: 'media/studio.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2020',
+  },
+  {
+    ...shared,
+    entryPoints: ['src/webview/pdf.ts'],
+    outfile: 'media/pdf.js',
     platform: 'browser',
     format: 'iife',
     target: 'es2020',

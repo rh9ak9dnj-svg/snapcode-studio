@@ -46,18 +46,18 @@ export function buildBundles(organizationId = ''): BuiltBundles {
     define: defineFor(organizationId),
     logLevel: 'silent',
   });
-  if (!fs.existsSync(webview)) {
-    buildSync({
-      entryPoints: ['src/webview/main.ts'],
-      outfile: webview,
-      bundle: true,
-      platform: 'browser',
-      format: 'iife',
-      target: 'es2020',
-      define: defineFor(''),
-      logLevel: 'silent',
-    });
-  }
+  // Always rebuild: a webview bundle left in test/tmp by an earlier run would
+  // otherwise make the DOM tests exercise stale code.
+  buildSync({
+    entryPoints: ['src/webview/main.ts'],
+    outfile: webview,
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2020',
+    define: defineFor(''),
+    logLevel: 'silent',
+  });
 
   const built = { extension, webview, webviewCode: fs.readFileSync(webview, 'utf8') };
   cache.set(key, built);

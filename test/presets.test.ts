@@ -7,12 +7,18 @@ import {
   findBackground,
   findFrame,
   findRatio,
+  FREE_MAX_SCALE,
+  FREE_SCALES,
   FRAMES,
   isProBackground,
   isProFrame,
   isProRatio,
+  normalizeHexColor,
+  parseLineSelection,
+  PRO_SCALES,
   RATIOS,
   resolveBackgroundStops,
+  usesProStyle,
   WATERMARK_POSITIONS,
 } from '../src/core/model';
 
@@ -46,16 +52,64 @@ test('all window frame styles exist and the free one is basic', () => {
   assert.equal(isProFrame('none'), true);
 });
 
-test('aspect ratio presets cover auto, 16:9, 4:5 and 1:1', () => {
+test('aspect ratio presets cover auto plus aspect and exact SNS sizes, all Pro except auto', () => {
   assert.deepEqual(
     RATIOS.map((ratio) => ratio.id),
-    ['auto', '16:9', '4:5', '1:1'],
+    ['auto', '16:9', '4:5', '1:1', '1080x1350', '1080x1080', '1200x630', '1920x1080'],
   );
   assert.equal(RATIOS[1].value, 16 / 9);
   assert.equal(RATIOS[2].value, 4 / 5);
   assert.equal(RATIOS[3].value, 1);
   assert.equal(isProRatio('auto'), false);
   assert.equal(isProRatio('16:9'), true);
+  const exact = RATIOS.filter((ratio) => ratio.width && ratio.height);
+  assert.deepEqual(
+    exact.map((ratio) => `${ratio.width}x${ratio.height}`),
+    ['1080x1350', '1080x1080', '1200x630', '1920x1080'],
+  );
+  // Exact sizes advertise the platform they fit.
+  assert.match(exact[0].name, /IG \/ LinkedIn 4:5/);
+  assert.match(exact[2].name, /X \/ Open Graph/);
+});
+
+test('free export scales stop at 2x', () => {
+  assert.deepEqual(FREE_SCALES, [1, 2]);
+  assert.equal(FREE_MAX_SCALE, 2);
+  assert.deepEqual(PRO_SCALES, [1, 2, 3, 4]);
+});
+
+test('hex colours are normalised and rejected when invalid', () => {
+  assert.equal(normalizeHexColor('#FF9933'), '#ff9933');
+  assert.equal(normalizeHexColor('f93'), '#ff9933');
+  assert.equal(normalizeHexColor('  #0F2027 '), '#0f2027');
+  assert.equal(normalizeHexColor('nope'), null);
+  assert.equal(normalizeHexColor(''), null);
+  assert.equal(normalizeHexColor(null), null);
+});
+
+test('line selections parse ranges, spaces and delimiters, bounded to the document', () => {
+  assert.deepEqual(parseLineSelection('3, 5-8', 1, 20), [3, 5, 6, 7, 8]);
+  assert.deepEqual(parseLineSelection('9 2 2', 1, 20), [2, 9]);
+  assert.deepEqual(parseLineSelection('8-5', 1, 20), [5, 6, 7, 8]);
+  assert.deepEqual(parseLineSelection('1-100', 10, 12), [10, 11, 12]);
+  assert.deepEqual(parseLineSelection('0, -4, abc', 1, 20), []);
+});
+
+test('the free look is free and every Pro style is detected for the preview banner', () => {
+  assert.equal(usesProStyle(DEFAULT_OPTIONS), false);
+  assert.equal(usesProStyle({ ...DEFAULT_OPTIONS, backgroundId: 'aurora' }), true);
+  assert.equal(usesProStyle({ ...DEFAULT_OPTIONS, frame: 'macos' }), true);
+  assert.equal(usesProStyle({ ...DEFAULT_OPTIONS, ratio: '1080x1350' }), true);
+  assert.equal(usesProStyle({ ...DEFAULT_OPTIONS, transparentBackground: true }), true);
+  assert.equal(usesProStyle({ ...DEFAULT_OPTIONS, customBackground: '#123456' }), true);
+  assert.equal(usesProStyle({ ...DEFAULT_OPTIONS, highlightedLines: [2] }), true);
+  assert.equal(
+    usesProStyle({
+      ...DEFAULT_OPTIONS,
+      watermark: { text: '@me', position: 'bottom-right', color: '#fff', fontSize: 12, opacity: 0.5 },
+    }),
+    true,
+  );
 });
 
 test('six watermark positions are offered', () => {

@@ -8,10 +8,13 @@ export interface ShellOptions {
   nonce: string;
   styleUri: string;
   scriptUri: string;
+  /** Separate bundle that carries jsPDF; fetched only for PDF export. */
+  pdfUri?: string;
 }
 
 export function webviewShell(options: ShellOptions): string {
   const { cspSource, nonce, styleUri, scriptUri } = options;
+  const pdfUri = options.pdfUri ?? 'pdf.js';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -22,7 +25,7 @@ export function webviewShell(options: ShellOptions): string {
 <title>SnapCode Studio</title>
 </head>
 <body>
-<div id="app" class="app">
+<div id="app" class="app" data-pdf-src="${pdfUri}">
   <header class="toolbar">
     <div class="brand"><span class="brand-mark"></span><span>SnapCode Studio</span><span id="plan-badge" class="badge">Free</span></div>
     <div class="toolbar-spacer"></div>
@@ -33,51 +36,84 @@ export function webviewShell(options: ShellOptions): string {
       <button id="zoom-fit" class="ghost-button" title="Fit to window">Fit</button>
     </div>
   </header>
-  <main class="stage" id="stage">
-    <div class="checker"></div>
-    <img id="preview" alt="SnapCode preview" draggable="false" />
-    <div class="stage-message" id="stage-message">Rendering…</div>
-  </main>
-  <footer class="controls">
-    <div class="control-row">
-      <div class="field">
-        <label>Background</label>
+  <main class="workspace">
+    <section class="stage" id="stage">
+      <div class="checker" aria-hidden="true"></div>
+      <div class="stage-inner">
+        <img id="preview" alt="SnapCode preview" draggable="false" />
+      </div>
+      <div class="stage-message" id="stage-message">Rendering…</div>
+    </section>
+    <aside class="sidebar" aria-label="Studio controls">
+      <div id="upsell" class="upsell" hidden></div>
+      <section class="panel">
+        <h2 class="panel-title">Background</h2>
         <div id="background-list" class="chip-list"></div>
-      </div>
-      <div class="field field-compact">
-        <label>Frame</label>
-        <select id="frame-select"></select>
-      </div>
-      <div class="field field-compact">
-        <label>Ratio</label>
-        <select id="ratio-select"></select>
-      </div>
-      <div class="field field-compact">
-        <label>Line numbers</label>
-        <label class="switch"><input id="line-numbers" type="checkbox" /><span></span></label>
-      </div>
-    </div>
-    <div class="control-row">
-      <div class="field watermark-field">
-        <label>Watermark <span class="pro-tag">Pro</span></label>
-        <div class="watermark-controls">
-          <input id="watermark-text" type="text" placeholder="your handle" maxlength="40" />
+        <div class="inline-row">
+          <label class="color-pick" for="custom-color" title="Custom background colour (Pro)">
+            <input id="custom-color" type="color" value="#1f6feb" aria-label="Custom background colour" />
+            <span>Custom</span>
+          </label>
+          <input id="custom-hex" type="text" maxlength="7" placeholder="#1f6feb" aria-label="Custom background hex" />
+          <label class="toggle-inline" title="Transparent background (Pro)">
+            <input id="transparent-toggle" type="checkbox" />
+            <span>Transparent</span>
+          </label>
+        </div>
+      </section>
+      <section class="panel">
+        <h2 class="panel-title">Layout</h2>
+        <div class="grid-2">
+          <label class="field"><span>Frame</span><select id="frame-select"></select></label>
+          <label class="field"><span>Size</span><select id="ratio-select"></select></label>
+          <label class="field"><span>Export</span><select id="scale-select"></select></label>
+          <label class="field field-switch"><span>Line numbers</span>
+            <span class="switch"><input id="line-numbers" type="checkbox" /><span></span></span>
+          </label>
+        </div>
+        <label class="field"><span>Window title</span>
+          <span class="inline-row">
+            <input id="title-text" type="text" maxlength="60" placeholder="file name" />
+            <span class="toggle-inline" title="Show the title in the window bar">
+              <input id="title-toggle" type="checkbox" checked />
+              <span>Show</span>
+            </span>
+          </span>
+        </label>
+      </section>
+      <section class="panel">
+        <h2 class="panel-title">Highlight lines <span class="pro-tag">Pro</span></h2>
+        <input id="highlight-input" type="text" placeholder="3, 5-8 · or click a line" aria-label="Highlight lines" />
+        <div id="highlight-chips" class="chip-list line-chips"></div>
+      </section>
+      <section class="panel">
+        <h2 class="panel-title">Watermark <span class="pro-tag">Pro</span></h2>
+        <div class="inline-row">
+          <input id="watermark-text" type="text" placeholder="your handle · Pro" maxlength="40" readonly />
           <select id="watermark-position" aria-label="Watermark position"></select>
         </div>
-      </div>
-      <div class="field field-compact">
-        <label>Export size</label>
-        <select id="scale-select"></select>
-      </div>
-      <div class="actions">
-        <button id="copy" class="primary">Copy PNG</button>
-        <button id="save-png" class="secondary">Save PNG</button>
-        <button id="save-svg" class="secondary">Save SVG<span class="pro-tag">Pro</span></button>
-        <button id="save-pdf" class="secondary">Save PDF<span class="pro-tag">Pro</span></button>
-      </div>
-    </div>
-    <div id="upsell" class="upsell" hidden></div>
-  </footer>
+      </section>
+      <section class="panel">
+        <h2 class="panel-title">Brand presets <span class="pro-tag">Pro</span></h2>
+        <div class="inline-row">
+          <input id="template-name" type="text" maxlength="40" placeholder="Preset name" aria-label="Preset name" />
+          <button id="template-save" class="ghost-button" title="Save the current style as a preset">Save</button>
+        </div>
+        <div class="inline-row">
+          <select id="template-select" aria-label="Saved presets"></select>
+          <button id="template-apply" class="ghost-button">Apply</button>
+          <button id="template-delete" class="ghost-button icon-button" title="Delete preset">✕</button>
+        </div>
+      </section>
+      <footer class="export">
+        <button id="copy" class="primary" title="Copy PNG (Ctrl/Cmd+C)">Copy PNG</button>
+        <button id="save-png" class="secondary" title="Save PNG (Ctrl/Cmd+S)">Save PNG</button>
+        <button id="save-svg" class="secondary">SVG<span class="pro-tag">Pro</span></button>
+        <button id="save-pdf" class="secondary">PDF<span class="pro-tag">Pro</span></button>
+        <div id="export-hint" class="export-hint" hidden></div>
+      </footer>
+    </aside>
+  </main>
   <div id="toast" class="toast" hidden></div>
 </div>
 <script nonce="${nonce}" src="${scriptUri}"></script>
