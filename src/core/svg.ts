@@ -37,14 +37,19 @@ function textElement(
     anchor?: 'start' | 'middle' | 'end';
     opacity?: number;
     letterSpacing?: number;
+    /** Written on every <text> so nested/composed documents keep the code font. */
+    family?: string;
   },
 ): string {
   const attributes = [
     `x="${formatNumber(x)}"`,
     `y="${formatNumber(y)}"`,
+  ];
+  if (options.family) attributes.push(`font-family="${escapeXml(options.family)}"`);
+  attributes.push(
     `fill="${escapeXml(options.fill)}"`,
     `font-size="${formatNumber(options.fontSize)}"`,
-  ];
+  );
   if (options.bold) attributes.push('font-weight="700"');
   if (options.italic) attributes.push('font-style="italic"');
   if (options.anchor && options.anchor !== 'start') attributes.push(`text-anchor="${options.anchor}"`);
@@ -81,6 +86,7 @@ function renderChrome(layout: Layout): string {
           fill: layout.theme.lineNumber,
           fontSize: 12.5,
           anchor: 'middle',
+          family: layout.fontFamily,
         }),
       );
     }
@@ -91,6 +97,7 @@ function renderChrome(layout: Layout): string {
         textElement(left + 16, centerY + 4, layout.title, {
           fill: layout.theme.lineNumber,
           fontSize: 12.5,
+          family: layout.fontFamily,
         }),
       );
     }
@@ -189,6 +196,7 @@ export function renderSvg(layout: Layout, idPrefix = 'snap'): string {
           fontSize: layout.fontSize * 0.92,
           anchor: 'end',
           opacity: line.dimmed ? dim : undefined,
+          family: layout.fontFamily,
         }),
       );
     }
@@ -201,6 +209,7 @@ export function renderSvg(layout: Layout, idPrefix = 'snap'): string {
           bold: run.bold,
           italic: run.italic,
           opacity: line.dimmed ? dim : undefined,
+          family: layout.fontFamily,
         }),
       );
     }
@@ -222,6 +231,7 @@ export function renderSvg(layout: Layout, idPrefix = 'snap'): string {
         fontSize: layout.watermark.fontSize,
         anchor: layout.watermark.anchor,
         opacity: layout.watermark.opacity,
+        family: layout.fontFamily,
       }),
     );
   }

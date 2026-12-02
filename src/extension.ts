@@ -83,7 +83,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const result = await licenses.activate(key);
         if (result.ok) {
           void vscode.window.showInformationMessage(
-            `SnapCode Studio Pro activated${result.state?.email ? ` for ${result.state.email}` : ''}. Gradients, frames, watermark, SVG, PDF and 2×–4× PNG are unlocked.`,
+            `SnapCode Studio Pro activated${result.state?.email ? ` for ${result.state.email}` : ''}. Gradients, frames, watermark, every size at once, SVG, PDF and 3×–4× PNG are unlocked.`,
           );
           await StudioPanel.refreshPlan();
         } else if (!result.cancelled) {

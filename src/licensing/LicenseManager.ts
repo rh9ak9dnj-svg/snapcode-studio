@@ -54,6 +54,8 @@ export interface LicenseState {
   lastValidatedAt?: number;
   /** Why Pro is currently off (invalid key, not configured, offline…). */
   reason?: string;
+  /** Pro is on from the offline grace window; a background check is due. */
+  stale?: boolean;
   /** A previous validation succeeded and offline grace still applies. */
   offlineGrace?: boolean;
 }
@@ -130,7 +132,12 @@ export class LicenseManager {
     const recentlyValidated =
       stored.lastValidatedAt !== undefined &&
       Date.now() - stored.lastValidatedAt < LICENSE_RECHECK_HOURS * 3600_000;
-    const pro = configured && recentlyValidated && !stored.invalidReason;
+    // A paid key keeps working offline for the full grace window, even if the
+    // 24 h re-check has not run yet (no network, editor just started). Without
+    // this a paying customer briefly saw the Free plan and a locked export.
+    const lastOk = stored.lastValidatedAt ?? stored.activatedAt ?? 0;
+    const withinGrace = lastOk > 0 && Date.now() - lastOk < LICENSE_GRACE_DAYS * 24 * 3600_000;
+    const pro = configured && !stored.invalidReason && (recentlyValidated || withinGrace);
     return {
       pro,
       configured,
@@ -140,6 +147,7 @@ export class LicenseManager {
       name: stored.name,
       activatedAt: stored.activatedAt,
       lastValidatedAt: stored.lastValidatedAt,
+      stale: pro && !recentlyValidated,
       reason: pro ? undefined : stored.invalidReason,
     };
   }

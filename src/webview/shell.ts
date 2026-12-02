@@ -104,12 +104,17 @@ export function webviewShell(options: ShellOptions): string {
           <button id="template-apply" class="ghost-button">Apply</button>
           <button id="template-delete" class="ghost-button icon-button" title="Delete preset">✕</button>
         </div>
+        <div class="inline-row preset-share">
+          <button id="template-copy" class="ghost-button" title="Copy this look as JSON — paste it to a teammate, a README or a ticket">Copy preset</button>
+          <button id="template-import" class="ghost-button" title="Paste a preset JSON from a teammate and apply it">Import</button>
+        </div>
       </section>
       <footer class="export">
         <button id="copy" class="primary" title="Copy PNG (Ctrl/Cmd+C)">Copy PNG</button>
         <button id="save-png" class="secondary" title="Save PNG (Ctrl/Cmd+S)">Save PNG</button>
         <button id="save-svg" class="secondary">SVG<span class="pro-tag">Pro</span></button>
         <button id="save-pdf" class="secondary">PDF<span class="pro-tag">Pro</span></button>
+        <button id="save-set" class="secondary wide" title="Save every feed size at once — 1080×1350, 1080×1080, 1200×630 and 1920×1080">All sizes<span class="pro-tag">Pro</span></button>
         <div id="export-hint" class="export-hint" hidden></div>
       </footer>
     </aside>

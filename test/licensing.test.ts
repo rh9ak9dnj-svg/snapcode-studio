@@ -268,3 +268,41 @@ test('a Pro studio restores its look from the last session but keeps the editor 
   assert.equal(payload.options.margin, 48);
   assert.equal(payload.options.showLineNumbers, true);
 });
+
+test('a paid key opens the studio as Pro inside the 14-day offline grace window', async () => {
+  // The 24 h re-check has not run (offline), but the documented 14-day grace
+  // still applies — a paying customer must never see the Free plan and a
+  // locked export while the background check is in flight.
+  responder = () => {
+    throw new Error('offline');
+  };
+  state.editor = fakeEditor(['const x = 1;']);
+  state.secrets.set('snapcode.license.key', 'ABCD-1234-EFGH');
+  state.globalState.set('snapcode.license.state', {
+    activationId: 'act-grace',
+    lastValidatedAt: Date.now() - 3 * 24 * 3600_000,
+  });
+  state.messages.length = 0;
+  await state.commands.get('snapcode.openStudio')!();
+
+  const load = state.messages.find((message) => message.type === 'load');
+  assert.ok(load);
+  assert.equal((load!.payload as { plan: { pro: boolean } }).plan.pro, true);
+});
+
+test('the grace window closes after 14 days offline', async () => {
+  responder = () => {
+    throw new Error('offline');
+  };
+  state.secrets.set('snapcode.license.key', 'ABCD-1234-EFGH');
+  state.globalState.set('snapcode.license.state', {
+    activationId: 'act-old',
+    lastValidatedAt: Date.now() - 20 * 24 * 3600_000,
+  });
+  state.messages.length = 0;
+  await state.commands.get('snapcode.openStudio')!();
+
+  const load = state.messages.find((message) => message.type === 'load');
+  assert.ok(load);
+  assert.equal((load!.payload as { plan: { pro: boolean } }).plan.pro, false);
+});

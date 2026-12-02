@@ -2,6 +2,34 @@
 
 All notable changes to SnapCode Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — 2026-12-02
+
+The release that answers “why not the free tool?” with things the free tools cannot do: every feed size from one click, a look a team can share, and proof that the code never leaves the editor.
+
+### Added
+
+- **All sizes (Pro)** — one click renders the current look at 1080×1350, 1080×1080, 1200×630 and 1920×1080 and writes the four PNGs into a folder the user picks, instead of four manual crops and four save dialogs. The last used folder (workspace, `saveDirectory` or home) is the starting point.
+- **Shareable brand presets (Pro)** — *Copy preset* puts the current look on the clipboard as a versioned JSON document; *Import* validates and applies one. Typography, padding and line numbers never travel, so a shared preset cannot shrink someone else's code. Unknown keys, foreign documents and out-of-range values are rejected or clamped.
+- **Review invitation after five successful exports** — one notification, shown once per install, with a direct link to the Marketplace review form. No prompt on install, no repeat.
+- License checks now honour the documented **14-day offline grace in the UI**. A paying customer whose 24-hour re-check has not run (offline, fresh start) now opens the studio as Pro instead of briefly seeing the Free plan and a locked export.
+
+### Fixed
+
+- **Marketplace screenshots rendered code in the wrong font.** Composed marketing documents embedded each snapshot in a nested `<svg>`, which drops font attributes in the rasteriser: every token was drawn in the proportional UI font while the layout still reserved monospace advances, so the code looked spaced-out and broken. Snapshots are now placed with a transformed group, and every `<text>` carries its own `font-family` — which also makes the exported SVG render correctly in tools that do not inherit fonts.
+- **A dead “Window title” control.** The title fields are disabled with frames that have no title bar (basic, minimal, none), with a tooltip explaining why, instead of accepting text that could never appear.
+- The activation message said *2×–4× PNG* is unlocked; 2× has been free since 0.2.0. It now says 3×–4×.
+- The panel mock used for the Marketplace listing shows the new buttons, and the README now states the privacy story, the Free vs Pro split and the SVG font limitation explicitly.
+
+### Changed
+
+- **Listing positioning** — the README now leads with the only thing a free web tool cannot copy: the code never leaves the editor. The comparison table names the maintained free extensions honestly instead of claiming the whole category is abandoned, and a “Who it is for” section makes the $9 decision concrete (dev-rel teams, docs and talks, code that cannot be uploaded).
+- `package.json` description and keywords target the pro publisher use case (`devrel`, `developer marketing`, `brand preset`, `privacy`).
+
+### Tests
+
+- 142 automated tests (up from 121): size-set targets and file names, preset encode/decode/validation, the offline-grace window (inside 14 days and past it), the All-sizes upsell on the free plan, the title field following the frame, preset copy, and applied shared presets.
+
+
 ## [0.2.0] — 2026-11-30
 
 The commercial release: the clipboard path is now reliable, the editor's own typography can no longer be overridden by a stale setting, Pro has features worth $9, and every Pro control can be previewed before paying.

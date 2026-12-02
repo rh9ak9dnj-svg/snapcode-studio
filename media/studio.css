@@ -538,6 +538,14 @@ button.locked::after {
   color: #ffd166;
 }
 
+button.wide {
+  grid-column: 1 / -1;
+}
+
+.preset-share button {
+  flex: 1;
+}
+
 .export-hint[hidden] {
   display: none;
 }

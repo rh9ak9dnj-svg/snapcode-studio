@@ -136,7 +136,18 @@ function nest(
 ): string {
   const { width: w, height: h } = svgSize(svg);
   const inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
-  return `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${inner}</svg>`;
+  // A nested <svg> is resvg's weakest path: font attributes inside it are
+  // dropped (the code falls back to the proportional UI font, so tokens drift
+  // apart while the layout still reserves monospace advances). A transformed
+  // group keeps the snapshot byte-for-byte, fonts included.
+  const sx = width / w;
+  const sy = height / h;
+  return `<g transform="translate(${round(x)} ${round(y)}) scale(${round(sx, 5)} ${round(sy, 5)})">${inner}</g>`;
+}
+
+function round(value: number, digits = 2): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
 }
 
 function nestFitWidth(svg: string, x: number, top: number, width: number): { markup: string; height: number } {
@@ -535,7 +546,7 @@ function panelShot(): string {
 
   /* Brand presets panel */
   y = 616;
-  const presetsH = 108;
+  const presetsH = 142;
   parts.push(panelFrame(innerX, y, innerW, presetsH, 'BRAND PRESETS', true));
   parts.push(rect(innerX + 12, y + 32, 214, 26, { fill: '#1f1f1f', stroke: '#3d3d3d', rx: 6 }));
   parts.push(text(innerX + 22, y + 49, 'Launch post', { size: 10.5, fill: '#d7d7d7' }));
@@ -545,16 +556,20 @@ function panelShot(): string {
   parts.push(text(innerX + 22, y + 83, 'Launch post  ·  saved', { size: 10.5, fill: '#9a9a9a' }));
   parts.push(rect(innerX + 236, y + 66, 80, 26, { fill: 'none', stroke: '#3d3d3d', rx: 6 }));
   parts.push(text(innerX + 276, y + 83, 'Apply', { size: 10.5, fill: '#c9c9c9', anchor: 'middle' }));
+  parts.push(rect(innerX + 12, y + 100, 150, 26, { fill: 'none', stroke: '#3d3d3d', rx: 6 }));
+  parts.push(text(innerX + 87, y + 117, 'Copy preset', { size: 10.5, fill: '#c9c9c9', anchor: 'middle' }));
+  parts.push(rect(innerX + 170, y + 100, innerW - 182, 26, { fill: 'none', stroke: '#3d3d3d', rx: 6 }));
+  parts.push(text(innerX + 170 + (innerW - 182) / 2, y + 117, 'Import', { size: 10.5, fill: '#c9c9c9', anchor: 'middle' }));
 
   /* Tip panel */
-  y = 734;
+  y = 768;
   const tipH = 62;
   parts.push(panelFrame(innerX, y, innerW, tipH, 'SHORTCUTS'));
   parts.push(text(innerX + 12, y + 38, 'Ctrl+C copies the PNG · Ctrl+S saves it', { size: 10.5, fill: '#b9b9b9' }));
   parts.push(text(innerX + 12, y + 54, 'Zoom with + / − · Fit resets the view', { size: 10.5, fill: '#8f8f8f' }));
 
   /* Export block */
-  const exportY = 830;
+  const exportY = 858;
   parts.push(`<line x1="${innerX}" y1="${exportY - 14}" x2="${innerX + innerW}" y2="${exportY - 14}" stroke="#3a3a3a"/>`);
   parts.push(rect(innerX, exportY, halfW, 32, { fill: '#0e639c', rx: 6 }));
   parts.push(text(innerX + halfW / 2, exportY + 21, 'Copy PNG', { size: 11.5, fill: '#ffffff', weight: 700, anchor: 'middle' }));
@@ -567,6 +582,10 @@ function panelShot(): string {
   parts.push(rect(innerX + 10 + halfW, exportY + 40, halfW, 30, { fill: 'rgba(255,255,255,0.04)', stroke: '#3d3d3d', rx: 6 }));
   parts.push(text(innerX + 10 + halfW * 1.5, exportY + 59, 'PDF', { size: 11, fill: '#c9c9c9', anchor: 'middle' }));
   parts.push(text(innerX + 10 + halfW * 1.5 + 24, exportY + 59, 'PRO', { size: 7, fill: '#ffd166', weight: 700, anchor: 'middle' }));
+
+  parts.push(rect(innerX, exportY + 78, innerW, 30, { fill: 'rgba(255,255,255,0.04)', stroke: '#3d3d3d', rx: 6 }));
+  parts.push(text(innerX + innerW / 2 - 14, exportY + 97, 'All sizes', { size: 11, fill: '#c9c9c9', anchor: 'middle' }));
+  parts.push(text(innerX + innerW / 2 + 28, exportY + 97, 'PRO', { size: 7, fill: '#ffd166', weight: 700, anchor: 'middle' }));
 
   parts.push('</svg>');
   return parts.join('');

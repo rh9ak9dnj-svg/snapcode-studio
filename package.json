@@ -1,8 +1,8 @@
 {
   "name": "snapcode-studio",
   "displayName": "SnapCode Studio — Code Screenshots",
-  "description": "Turn selected code into beautiful, theme-accurate screenshots. One shortcut, straight to your clipboard.",
-  "version": "0.2.0",
+  "description": "Code cards in one shortcut: theme-accurate PNG/SVG/PDF, exact social sizes (or all of them at once). Renders locally — your code is never uploaded.",
+  "version": "0.3.0",
   "publisher": "pixelforge-studio",
   "license": "MIT",
   "repository": {
@@ -33,6 +33,10 @@
     "ray.so",
     "snippet",
     "share code",
+    "devrel",
+    "developer marketing",
+    "brand preset",
+    "privacy",
     "screenshot",
     "code image",
     "code",

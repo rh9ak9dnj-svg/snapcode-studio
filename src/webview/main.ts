@@ -1,5 +1,6 @@
 import {
   BackgroundPreset,
+  findFrame,
   FrameStyle,
   FREE_MAX_SCALE,
   normalizeHexColor,
@@ -10,6 +11,8 @@ import {
   usesProStyle,
   WatermarkPosition,
 } from '../core/model';
+import { presetNeedsPro, SharedPresetStyle } from '../core/presetShare';
+import { SIZE_EXPORT_TARGETS, sizeExportFileName } from '../core/sizeSet';
 import { layoutDocument, Layout, RenderTheme } from '../core/layout';
 import { renderSvg } from '../core/svg';
 import { formatFileName } from '../core/text';
@@ -132,10 +135,13 @@ const el = {
   templateSave: byId<HTMLButtonElement>('template-save'),
   templateApply: byId<HTMLButtonElement>('template-apply'),
   templateDelete: byId<HTMLButtonElement>('template-delete'),
+  templateCopy: byId<HTMLButtonElement>('template-copy'),
+  templateImport: byId<HTMLButtonElement>('template-import'),
   copy: byId<HTMLButtonElement>('copy'),
   savePng: byId<HTMLButtonElement>('save-png'),
   saveSvg: byId<HTMLButtonElement>('save-svg'),
   savePdf: byId<HTMLButtonElement>('save-pdf'),
+  saveSet: byId<HTMLButtonElement>('save-set'),
   exportHint: byId<HTMLElement>('export-hint'),
   upsell: byId<HTMLElement>('upsell'),
   toast: byId<HTMLElement>('toast'),
@@ -261,7 +267,7 @@ function renderUpsell(mode: 'preview' | 'action', reason?: string): void {
   const detail =
     mode === 'preview'
       ? `${reason ? `${escapeHtml(reason)} · ` : ''}You are seeing the real result. Exporting it needs Pro.`
-      : `${reason ? `${escapeHtml(reason)} · ` : ''}Gradients, frames, exact SNS sizes, line highlight, transparent background, brand presets, watermark, SVG &amp; PDF and 3×–4× PNG.`;
+      : `${reason ? `${escapeHtml(reason)} · ` : ''}Every feed size at once, exact SNS sizes, gradients, frames, line highlight, transparent background, shareable brand presets, watermark, SVG &amp; PDF and 3×–4× PNG.`;
   text.innerHTML = `<strong>${escapeHtml(headline)}</strong><span>${detail}</span>`;
   el.upsell.appendChild(text);
 
@@ -409,9 +415,18 @@ function buildControls(): void {
   el.ratioSelect.value = options.ratio;
 
   // Window title.
+  const chromeHeight = findFrame(options.frame).chromeHeight;
+  const titleShown = chromeHeight > 0 && options.showTitle !== false;
   if (document.activeElement !== el.titleText) el.titleText.value = options.title ?? '';
-  el.titleText.disabled = options.showTitle === false;
+  el.titleText.disabled = titleShown === false;
+  el.titleText.placeholder = chromeHeight > 0 ? 'file name' : 'macOS / Windows frame';
+  el.titleText.title =
+    chromeHeight > 0
+      ? 'Title shown in the window bar'
+      : 'The window title only appears with the macOS or Windows frame';
+  el.titleToggle.disabled = chromeHeight === 0;
   el.titleToggle.checked = options.showTitle !== false;
+  el.titleToggle.title = el.titleToggle.disabled ? 'No title bar in this frame' : 'Show the title';
 
   // Line highlight.
   if (document.activeElement !== el.highlightInput) {
@@ -492,10 +507,14 @@ function buildControls(): void {
   const locked = exportLocked();
   el.copy.classList.toggle('locked', locked);
   el.savePng.classList.toggle('locked', locked);
+  el.saveSet.classList.toggle('locked', locked);
   el.saveSvg.classList.toggle('locked', !pro);
   el.savePdf.classList.toggle('locked', !pro);
   el.saveSvg.disabled = !pro;
   el.savePdf.disabled = !pro;
+  // "All sizes" stays clickable on the free plan: the click is the clearest
+  // moment to explain what Pro adds.
+  el.saveSet.disabled = false;
   el.exportHint.hidden = !locked;
   el.exportHint.textContent = locked
     ? `Pro preview — Unlock with Pro (${state.plan.priceLabel}) to export`
@@ -546,6 +565,14 @@ const MAX_CANVAS_PIXELS = 50_000_000;
 async function rasterize(scale: number): Promise<{ canvas: HTMLCanvasElement; blob: Blob }> {
   const layout = state.layout;
   if (!layout) throw new Error('nothing to render');
+  return rasterizeLayout(layout, state.svg, scale);
+}
+
+async function rasterizeLayout(
+  layout: Layout,
+  svg: string,
+  scale: number,
+): Promise<{ canvas: HTMLCanvasElement; blob: Blob }> {
   // Chromium refuses gigantic canvases; clamp the requested scale instead of
   // failing the export on an unusually long snippet.
   const safeScale = Math.min(
@@ -557,7 +584,7 @@ async function rasterize(scale: number): Promise<{ canvas: HTMLCanvasElement; bl
   if (safeScale < scale) {
     showToast(`Export capped at ${safeScale.toFixed(1)}× — this snippet is very large`);
   }
-  const image = await svgToImage(state.svg);
+  const image = await svgToImage(svg);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(layout.canvasWidth * safeScale));
   canvas.height = Math.max(1, Math.round(layout.canvasHeight * safeScale));
@@ -711,8 +738,7 @@ function saveSvg(): void {
   });
 }
 
-async function savePdf(): Promise<void> {
-  if (!state.plan.pro) {
+async function savePdf(): Promise<void> {  if (!state.plan.pro) {
     showUpsell('PDF export');
     return;
   }
@@ -754,6 +780,52 @@ async function savePdf(): Promise<void> {
   } catch (error) {
     showToast(`Could not export PDF: ${String(error)}`, 'error');
   }
+}
+
+/**
+ * One click, every feed size: renders the current look at each exact canvas and
+ * hands the four PNGs to the host, which writes them into one chosen folder.
+ */
+async function saveSizeSet(): Promise<void> {
+  if (!state.options) return;
+  if (!state.plan.pro) {
+    showUpsell('Every size at once');
+    return;
+  }
+  const originalRatio = state.options.ratio;
+  const baseName = suggestedName();
+  const files: { data: string; name: string }[] = [];
+  showToast(`Rendering ${SIZE_EXPORT_TARGETS.length} sizes…`);
+  try {
+    for (const target of SIZE_EXPORT_TARGETS) {
+      state.options.ratio = target.ratio;
+      const layout = buildLayout();
+      const svg = renderSvg(layout);
+      const { blob } = await rasterizeLayout(layout, svg, 1);
+      files.push({
+        data: await blobToBase64(blob),
+        name: sizeExportFileName(baseName, target),
+      });
+    }
+  } catch (error) {
+    showToast(`Could not render every size: ${String(error)}`, 'error');
+    return;
+  } finally {
+    state.options.ratio = originalRatio;
+    render();
+  }
+  vscode.postMessage({ type: 'save-set', payload: { files } });
+}
+
+function copyPreset(): void {
+  if (!state.options) return;
+  const selected = el.templateSelect.selectedOptions[0]?.textContent ?? '';
+  const name = el.templateName.value.trim() || selected || 'My look';
+  vscode.postMessage({ type: 'copy-preset', payload: { name, options: state.options } });
+}
+
+function importPreset(): void {
+  vscode.postMessage({ type: 'import-preset' });
 }
 
 function normalizeOptions(options: RenderOptions): RenderOptions {
@@ -835,12 +907,11 @@ const TEMPLATE_STYLE_KEYS = [
   'watermark',
 ] as const;
 
-function applyTemplate(id: string): void {
-  const template = state.templates.find((entry) => entry.id === id);
-  if (!template || !state.options) return;
+function applyStyle(style: Partial<SharedPresetStyle>, label: string): void {
+  if (!state.options) return;
   const options = state.options;
   for (const key of TEMPLATE_STYLE_KEYS) {
-    const value = template.style[key];
+    const value = style[key];
     if (value === undefined) continue;
     (options as unknown as Record<string, unknown>)[key] = value;
   }
@@ -849,8 +920,17 @@ function applyTemplate(id: string): void {
   options.showTitle = options.showTitle !== false;
   options.watermark = options.watermark ?? null;
   state.bannerDismissed = false;
+  if (presetNeedsPro(style) && !state.plan.pro) {
+    showUpsell('Shared preset');
+  }
   onChange();
-  showToast(`Applied preset “${template.name}”`);
+  showToast(label);
+}
+
+function applyTemplate(id: string): void {
+  const template = state.templates.find((entry) => entry.id === id);
+  if (!template || !state.options) return;
+  applyStyle(template.style as Partial<SharedPresetStyle>, `Applied preset “${template.name}”`);
 }
 
 function saveTemplate(): void {
@@ -919,13 +999,13 @@ function wire(): void {
   });
 
   el.titleText.addEventListener('input', () => {
-    if (!state.options) return;
+    if (!state.options || el.titleText.disabled) return;
     state.options.title = el.titleText.value;
     onChange();
   });
 
   el.titleToggle.addEventListener('change', () => {
-    if (!state.options) return;
+    if (!state.options || el.titleToggle.disabled) return;
     state.options.showTitle = el.titleToggle.checked;
     onChange();
   });
@@ -959,6 +1039,8 @@ function wire(): void {
   el.templateApply.addEventListener('click', () => {
     if (el.templateSelect.value) applyTemplate(el.templateSelect.value);
   });
+  el.templateCopy.addEventListener('click', copyPreset);
+  el.templateImport.addEventListener('click', importPreset);
   el.templateDelete.addEventListener('click', () => {
     const id = el.templateSelect.value;
     if (!id) return;
@@ -970,6 +1052,7 @@ function wire(): void {
   el.savePng.addEventListener('click', () => void savePng());
   el.saveSvg.addEventListener('click', () => saveSvg());
   el.savePdf.addEventListener('click', () => void savePdf());
+  el.saveSet.addEventListener('click', () => void saveSizeSet());
   el.zoomIn.addEventListener('click', () => {
     const current = state.layout ? el.preview.clientWidth / state.layout.canvasWidth : 1;
     state.zoom = Math.min(3, current + 0.1);
@@ -999,6 +1082,17 @@ function wire(): void {
     } else if (message.type === 'saved') {
       const path = (message.payload as { path?: string })?.path ?? 'file';
       showToast(`Saved ${path.split(/[\\/]/).pop()}`);
+    } else if (message.type === 'saved-set') {
+      const payload = message.payload as { count?: number; folder?: string };
+      const folder = (payload.folder ?? '').split(/[\\/]/).filter(Boolean).pop() ?? 'folder';
+      showToast(`Saved ${payload.count ?? 0} sizes to ${folder}`);
+    } else if (message.type === 'preset-copied') {
+      showToast('Preset copied — paste it to your team');
+    } else if (message.type === 'preset-imported') {
+      const payload = message.payload as { name?: string; style?: Partial<SharedPresetStyle> };
+      applyStyle(payload.style ?? {}, `Applied shared preset “${payload.name ?? 'Preset'}”`);
+    } else if (message.type === 'preset-error') {
+      showToast((message.payload as { message?: string })?.message ?? 'Could not read that preset', 'error');
     }
   });
 }

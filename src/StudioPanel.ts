@@ -16,7 +16,9 @@ import {
   WATERMARK_POSITIONS,
   WatermarkPosition,
 } from './core/model';
+import { decodeSharedPreset, encodeSharedPreset } from './core/presetShare';
 import { LicenseManager, LicenseState } from './licensing/LicenseManager';
+import { noteSuccessfulExport } from './review';
 import { Capture } from './vscode/editorSnapshot';
 import { webviewShell } from './webview/shell';
 
@@ -68,6 +70,10 @@ interface SavePayload {
   encoding: 'base64' | 'utf8';
   format: 'png' | 'svg' | 'pdf';
   suggestedName: string;
+}
+
+interface SizeSetPayload {
+  files: { data: string; name: string }[];
 }
 
 export interface ShowOptions {
@@ -351,6 +357,17 @@ export class StudioPanel {
       case 'save':
         await this.save(message.payload as SavePayload);
         break;
+      case 'save-set':
+        await this.saveSizeSet(message.payload as SizeSetPayload);
+        break;
+      case 'copy-preset': {
+        const payload = (message.payload ?? {}) as { name?: unknown; options?: unknown };
+        await this.copyPreset(payload.name, payload.options);
+        break;
+      }
+      case 'import-preset':
+        await this.importPreset();
+        break;
       case 'options-changed':
         await this.context.globalState.update(
           LAST_OPTIONS_KEY,
@@ -369,6 +386,9 @@ export class StudioPanel {
         if (this.showOptions.autoCopy) {
           this.showOptions.autoCopy = false;
         }
+        if ((message.payload as { ok?: boolean } | undefined)?.ok !== false) {
+          void noteSuccessfulExport(this.context);
+        }
         break;
       case 'activate-license':
         await vscode.commands.executeCommand('snapcode.activateLicense');
@@ -384,6 +404,108 @@ export class StudioPanel {
         break;
       default:
         break;
+    }
+  }
+
+  /**
+   * Writes the pre-rendered size set into one folder the user picks.
+   * One folder instead of four save dialogs is the whole point of the feature.
+   */
+  private async saveSizeSet(payload: SizeSetPayload): Promise<void> {
+    try {
+      const files = Array.isArray(payload?.files)
+        ? payload.files.filter(
+            (file) => file && typeof file.data === 'string' && typeof file.name === 'string',
+          )
+        : [];
+      if (files.length === 0) {
+        void vscode.window.showErrorMessage('SnapCode: there was nothing to save.');
+        return;
+      }
+      const config = vscode.workspace.getConfiguration('snapcodeStudio');
+      const configuredDir = config.get<string>('saveDirectory', '').trim();
+      const workspaceDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const startDir = configuredDir || workspaceDir || os.homedir();
+      const picked = await vscode.window.showOpenDialog({
+        title: `Save ${files.length} sizes — choose a folder`,
+        defaultUri: vscode.Uri.file(startDir),
+        canSelectFiles: false,
+        canSelectFolders: true,
+        canSelectMany: false,
+        openLabel: `Save ${files.length} images here`,
+      });
+      const folder = picked?.[0];
+      if (!folder) return;
+      for (const file of files) {
+        // Keep the write inside the chosen folder even if a renderer sends a
+        // crafted name: strip separators, then any leading dots (`.` / `..`).
+        const safeName =
+          path
+            .basename(file.name.replace(/[\\/:*?"<>|]+/g, '-'))
+            .replace(/^\.+/, '')
+            .trim() || 'snapcode.png';
+        await vscode.workspace.fs.writeFile(
+          vscode.Uri.joinPath(folder, safeName),
+          Buffer.from(file.data, 'base64'),
+        );
+      }
+      await this.panel.webview.postMessage({
+        type: 'saved-set',
+        payload: { count: files.length, folder: folder.fsPath },
+      });
+      const choice = await vscode.window.showInformationMessage(
+        `SnapCode: saved ${files.length} sizes (${files
+          .map((file) => file.name)
+          .join(', ')})`,
+        'Show folder',
+      );
+      if (choice === 'Show folder') {
+        await vscode.env.openExternal(folder);
+      }
+      void noteSuccessfulExport(this.context);
+    } catch (error) {
+      void vscode.window.showErrorMessage(`SnapCode: could not save the size set — ${String(error)}`);
+    }
+  }
+
+  /** Puts the current look on the clipboard as a JSON preset a teammate can import. */
+  private async copyPreset(name: unknown, options: unknown): Promise<void> {
+    try {
+      const text = encodeSharedPreset(
+        typeof name === 'string' ? name : '',
+        (options ?? {}) as Partial<RenderOptions>,
+      );
+      await vscode.env.clipboard.writeText(text);
+      await this.panel.webview.postMessage({ type: 'preset-copied' });
+    } catch (error) {
+      await this.panel.webview.postMessage({
+        type: 'preset-error',
+        payload: { message: `Could not copy the preset — ${String(error)}` },
+      });
+    }
+  }
+
+  /** Reads a preset JSON from the clipboard and applies it to the studio. */
+  private async importPreset(): Promise<void> {
+    try {
+      const text = await vscode.env.clipboard.readText();
+      const decoded = decodeSharedPreset(text);
+      if (!decoded.ok) {
+        await this.panel.webview.postMessage({
+          type: 'preset-error',
+          payload: { message: decoded.error },
+        });
+        return;
+      }
+      await this.panel.webview.postMessage({
+        type: 'preset-imported',
+        payload: { name: decoded.name, style: decoded.style },
+      });
+    } catch (error) {
+      await this.panel.webview.postMessage({
+        type: 'preset-error',
+        payload: { message: `Could not read the clipboard — ${String(error)}` },
+      });
     }
   }
 
@@ -418,6 +540,7 @@ export class StudioPanel {
         `SnapCode: saved ${path.basename(target.fsPath)}`,
         5000,
       );
+      void noteSuccessfulExport(this.context);
       await this.panel.webview.postMessage({
         type: 'saved',
         payload: { path: target.fsPath },

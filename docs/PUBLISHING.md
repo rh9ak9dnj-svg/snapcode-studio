@@ -52,7 +52,7 @@ when you publish, the screenshots in the Marketplace listing will be broken.
 ```bash
 git init
 git add .
-git commit -m "SnapCode Studio 0.2.0"
+git commit -m "SnapCode Studio 0.3.0"
 git remote add origin git@github.com:<you>/snapcode-studio.git
 git push -u origin main
 ```
@@ -80,7 +80,7 @@ git push -u origin main
 
 ## 4. Before every release
 
-- [ ] `npm test` passes (121 tests).
+- [ ] `npm test` passes (142 tests).
 - [ ] `npx tsc --noEmit` is clean.
 - [ ] `npm run build` has no errors and prints `polar: organization=set`.
 - [ ] `npx @vscode/vsce package` succeeds and contains `dist/extension.js`,
@@ -89,9 +89,13 @@ git push -u origin main
       is bumped.
 - [ ] `npm run screenshots` was run after visual changes, and every image in
       `media/screenshots` was opened and checked for clipping.
-- [ ] Trial the four flows in a clean VS Code profile: Quick Copy (clipboard
-      really gets an image), Studio export (PNG/SVG/PDF), Pro preview banner,
-      licence activation and deactivation.
+- [ ] The README screenshots were **pushed to GitHub before publishing**: `vsce`
+      rewrites the relative image paths to `raw.githubusercontent.com` at `HEAD`,
+      so a new screenshot only appears in the listing after the push.
+- [ ] Trial the five flows in a clean VS Code profile: Quick Copy (clipboard
+      really gets an image), Studio export (PNG/SVG/PDF), **All sizes** into a
+      chosen folder, brand preset copy/import between two windows, and licence
+      activation and deactivation.
 - [ ] The five FAQ promises still match the build: $9 one-time, 14-day refund,
       3 devices, 14-day offline grace, no telemetry.
 

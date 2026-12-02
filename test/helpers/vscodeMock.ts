@@ -26,6 +26,8 @@ export interface MockState {
   config: Record<string, unknown>;
   editor?: FakeEditor;
   saveDialogPath?: string;
+  openDialogFolder?: string;
+  clipboard: string;
   inputBoxResponse?: string;
   warningResponse?: string;
   statusItem?: { text: string };
@@ -60,6 +62,7 @@ export function createState(projectRoot: string): MockState {
     errorMessages: [],
     secrets: new Map(),
     globalState: new Map(),
+    clipboard: '',
     config: {
       'workbench.colorTheme': 'Dark Modern',
       'editor.fontFamily': "'Liberation Mono', Menlo, monospace",
@@ -141,6 +144,8 @@ export function createVscodeMock(state: MockState): Record<string, unknown> {
     showInputBox: async () => state.inputBoxResponse,
     showSaveDialog: async () =>
       state.saveDialogPath ? fileUri(state.saveDialogPath) : undefined,
+    showOpenDialog: async () =>
+      state.openDialogFolder ? [fileUri(state.openDialogFolder)] : undefined,
     setStatusBarMessage: (text: string) => {
       state.statusBarText = text;
       return disposable;
@@ -220,7 +225,12 @@ export function createVscodeMock(state: MockState): Record<string, unknown> {
     env: {
       appName: 'Visual Studio Code',
       openExternal: async () => true,
-      clipboard: { writeText: async () => undefined },
+      clipboard: {
+        writeText: async (text: string) => {
+          state.clipboard = text;
+        },
+        readText: async () => state.clipboard,
+      },
     },
     commands: {
       registerCommand: (id: string, handler: (...args: unknown[]) => unknown) => {
