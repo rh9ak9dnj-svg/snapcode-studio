@@ -13,7 +13,7 @@ main channel (A5, A6), and only **one** of those 3,000 paid.
 어긋남 → 제목을 검색어 중심으로"*. A listing title that does not contain the words people type is invisible
 no matter how good the product is.
 
-## Baseline — measured 2026-12-03 16:35 KST
+## Baseline — measured 2026-12-03 16:24–16:31 KST
 
 Query = VS Code Marketplace gallery search API (`extensionquery`, sortBy 0 = relevance), pageSize 50,
 publisher/extension `pixelforge-studio.snapcode-studio`, v0.3.0 (published 2026-12-02 19:07).
