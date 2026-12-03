@@ -70,6 +70,12 @@ Note on the hash: the gallery serves the package with `Content-Encoding: gzip`, 
 vspackage endpoint saves a `.vsix` that is not a zip. Decoded first (as `gunzip -c`), the bytes are identical
 to the local artifact — the Marketplace does not re-sign this extension.
 
+Gallery statistics at 23:15 KST (one more read of the same endpoint): `downloadCount 48`, `install 1`,
+`weightedRating 4.44` (carried over from the 0.3.0 reviews). The **downloadCount** is the figure used in
+the earlier audits (43 at 06:10, 43–45 at 16:00); the **install** counter is the one the public listing
+prints ("1 install"), so the two never agree — quote `downloadCount` for trend and `install` for what the page
+shows.
+
 ### Immediate post-publish positions (not stable yet — do not read as final)
 
 Measured 2026-12-03 23:00–23:05 KST, same method as the baseline (**index still rebuilding**: two runs
@@ -99,7 +105,7 @@ Scheduled from the publish time: **+24 h = 2026-12-04 22:56 KST**, **+7 d = 2026
 the index was still being rebuilt).
 
 Record position for `code screenshot`, `code to image`, `screenshot code` at both points, alongside
-`downloadCount` (43 at publish). A position inside the first 50 for `code to image` is the first evidence that the door
+`downloadCount` (43 at publish, 48 by 23:15) and `install` (1). A position inside the first 50 for `code to image` is the first evidence that the door
 moved; installs follow with a lag. If positions do not move after the marketplace re-indexes (24–48 h),
 the next lever is **Open VSX** (a second search surface, no review), not more copy.
 
