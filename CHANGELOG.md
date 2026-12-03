@@ -2,6 +2,20 @@
 
 All notable changes to SnapCode Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] — 2026-12-03
+
+A discovery release. No feature, price or licence change — only the words the Marketplace search indexes.
+
+### Changed
+
+- **Display name** is now `SnapCode Studio — Code Screenshots & Code to Image` (was `… — Code Screenshots`).
+- **Keywords** now include the phrases people actually search for (`code screenshot`, `code to image`, `screenshot code`, `code snapshot`, `code image generator`, `code snippet image`, `beautiful code screenshots`, `code card`) and `codesnap / polacode / carbon alternative` (30 total).
+- **Description** names a code screenshot and code to image in the first clause; the word *screenshot* was missing from the indexed description before.
+
+### Why
+
+Measured with the Marketplace search API on 2026-12-03: v0.3.0 ranked **33/50** for `code screenshot`, **31/50** for `screenshot code`, and **did not appear** for `code to image`, `code image`, `code snapshot`, `code snippet image` or `code screenshot generator`; it was **#1** only for its own name. 브이1's re-verified Sixth case (2 months <100 installs → 270 installs/day after the name and keywords changed) and its Figma cases (directory search as the main channel) are the evidence. Full baseline, method and re-measure plan: `docs/marketplace-discovery-2026-12-03.md`.
+
 ## [0.3.0] — 2026-12-02
 
 The release that answers “why not the free tool?” with things the free tools cannot do: every feed size from one click, a look a team can share, and proof that the code never leaves the editor.
@@ -23,7 +37,7 @@ The release that answers “why not the free tool?” with things the free tools
 ### Changed
 
 - **Listing positioning** — the README now leads with the only thing a free web tool cannot copy: the code never leaves the editor. The comparison table names the maintained free extensions honestly instead of claiming the whole category is abandoned, and a “Who it is for” section makes the $9 decision concrete (dev-rel teams, docs and talks, code that cannot be uploaded).
-- `package.json` description and keywords target the pro publisher use case (`devrel`, `developer marketing`, `brand preset`, `privacy`).
+- `package.json` description and keywords target the pro publisher use case (`devrel`, `developer marketing`, `brand preset`, `privacy`). Superseded in 0.3.1 by the search-phrase keywords above.
 
 ### Tests
 
