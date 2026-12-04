@@ -153,9 +153,10 @@ top ten for `code screenshot` is made almost entirely of listings with the singu
 **display name** (rows 2–7 have 38, 26, 24, 9, 0 and 12 installs; `Frameshot: Code Screenshot Studio`
 sits at 6 with **0** installs). Install count is not the gate at that part of the page; the title string is.
 
-That also explains the drop from 33 / 50 to invisible: v0.3.0's name ended with `— Code Screenshots`
-(fewer tokens competing for the phrase), v0.3.1's name is 55 characters with the phrase twice diluted
-(`… — Code Screenshots & Code to Image`). We traded `code screenshot` rank for `code to image` rank.
+The most likely explanation for the drop from 33 / 50 to invisible (an inference — the API does not say
+why): v0.3.0's name ended with `— Code Screenshots` (fewer tokens competing for the phrase), while v0.3.1's
+name is 55 characters with the phrase diluted by a second phrase (`… — Code Screenshots & Code to Image`).
+Either way, the measured trade is real: we gained `code to image` (page 1, row 4) and lost `code screenshot`.
 
 ### Statistics at +24 h (gallery `extensionquery`, `lastUpdated 2026-12-03T13:56:17Z`)
 
