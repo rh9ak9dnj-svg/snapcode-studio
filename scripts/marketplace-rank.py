@@ -23,6 +23,7 @@ NAME = "snapcode-studio"
 
 DEFAULT_TERMS = [
     "code screenshot",
+    "code screenshots",  # plural: the 2026-12-04 +24h run showed the index keeps the word form
     "screenshot code",
     "code to image",
     "code image",
@@ -30,6 +31,9 @@ DEFAULT_TERMS = [
     "snippet image",
     "beautiful code screenshot",
     "code screenshot generator",
+    "code image generator",
+    "code snippet image",
+    "snapcode",
     "snapcode studio",
 ]
 

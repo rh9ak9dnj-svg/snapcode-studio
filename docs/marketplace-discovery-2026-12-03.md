@@ -109,6 +109,94 @@ Record position for `code screenshot`, `code to image`, `screenshot code` at bot
 moved; installs follow with a lag. If positions do not move after the marketplace re-indexes (24–48 h),
 the next lever is **Open VSX** (a second search surface, no review), not more copy.
 
+## +24 h re-measure — 2026-12-04 23:05–23:12 KST
+
+Same endpoint and method (`scripts/marketplace-rank.py`, sortBy 0, pageSize 50). Two full runs 1 minute
+apart returned **identical** positions, so the index is no longer churning the way it was at publish time.
+
+| Search term | 12-03 16:24 (v0.3.0) | 12-03 23:00 (at publish) | **12-04 23:05 (+24 h)** |
+|---|---|---|---|
+| `code screenshot` | 33 / 50 | not in the 50 | **not in the 50 (not in the 100 either)** |
+| `screenshot code` | 31 / 50 | not in the 50 | **not in the 50 (not in the 100 either)** |
+| `code to image` | not in the 50 | 4–5 / 50 | **4 / 50** |
+| `code image` | not in the 50 | 41 / 50 | **40 / 50** |
+| `code snapshot` | not in the 50 | not in the 50 | not in the 50 |
+| `snippet image` | not in the 50 | not in the 50 | not in the 50 |
+| `beautiful code screenshot` | not in the 50 | not in the 50 | not in the 50 |
+| `code screenshot generator` | not in the 50 | not in the 50 | not in the 50 |
+| `snapcode studio` | 1 / 50 | 1 / 50 | **1 / 50** |
+
+The `code image` and `code to image` numbers are now stable (40 and 4 on repeat), not the publish-time
+4-then-5 wobble. To test "out of the 50" beyond the page boundary the same query was run with
+`pageSize 100`: SnapCode was absent from all 100 rows for `code screenshot`, `screenshot code` and
+`code snapshot`, and at row 4 / 40 for the other two.
+
+### The plural/singular split (new evidence)
+
+Terms measured for the first time in this round, same method:
+
+| Search term | +24 h position |
+|---|---|
+| `code screenshots` (**plural**) | **2 / 50** |
+| `code screenshot` (**singular**) | not in the 100 |
+| `snapcode` | 5 / 9 |
+| `code image generator` | 20 / 50 |
+| `code to image generator` | 20 / 50 (same result set as `code image generator`) |
+| `code snippet image` | 15 / 50 |
+| `screenshot to code` | not in the 50 |
+| `codesnap alternative`, `polacode alternative`, `carbon alternative`, `code card` | not in the 50 (the *alternative* tags are indexed, but they carry no rank alone) |
+
+Read: the display name carries **`Code Screenshots` — plural — and nothing singular**. The query keeps
+its word form: `code screenshots` puts the listing at 2 / 50, `code screenshot` cannot find it in 100 rows.
+The short description and the 28 tags do contain the singular phrase, but tags alone do not rank — the
+top ten for `code screenshot` is made almost entirely of listings with the singular words in their
+**display name** (rows 2–7 have 38, 26, 24, 9, 0 and 12 installs; `Frameshot: Code Screenshot Studio`
+sits at 6 with **0** installs). Install count is not the gate at that part of the page; the title string is.
+
+That also explains the drop from 33 / 50 to invisible: v0.3.0's name ended with `— Code Screenshots`
+(fewer tokens competing for the phrase), v0.3.1's name is 55 characters with the phrase twice diluted
+(`… — Code Screenshots & Code to Image`). We traded `code screenshot` rank for `code to image` rank.
+
+### Statistics at +24 h (gallery `extensionquery`, `lastUpdated 2026-12-03T13:56:17Z`)
+
+| Counter | 12-02 19:15 | 12-03 06:09 | 12-03 23:15 | **12-04 23:07** | Change in 24 h |
+|---|---|---|---|---|---|
+| `downloadCount` | 27 | 43 | 48 | **74** | **+26** |
+| `install` (shown on the page as "1 install") | — | — | 1 | **1** | **0** |
+| ratings | — | — | 0 | **0** (public page: "Average rating: 0 out of 5", count `(0)`) | 0 |
+| `trendingdaily` / `weekly` / `monthly` | — | — | 0 | 0 / 0 / 0 | 0 |
+
+Two corrections to the earlier notes in this file:
+
+1. **`weightedRating 4.44` is not carried-over reviews.** There are no reviews (0 ratings, count 0); the
+   gallery returns a default weighted rating for unrated listings. Nothing is being inherited from 0.3.0.
+2. **The baseline table's "Top result (installs)" column is actually `downloadCount`.** For example the
+   12-03 baseline records `Vkrsi.code-screenshot — 748`; today the same listing reads
+   `install 39,901 / downloadCount 748`. The result sets are the same; only the column label was wrong.
+
+**The number that matters: 26 more downloads, still 1 install, still 0 ratings, still 0 purchases.**
+`downloadCount` counts every package fetch — gallery mirrors, extension scanners, aggregator bots, and
+our own vsix verification pulls all land in it — while `install` counts clients that reported an install.
+A #4 position for `code to image` produced no new install in 24 h. The install counter can lag by a day
+or two, so the +7 d run (2026-12-10 22:56 KST) is the honest read; but on today's evidence the increased
+visibility did not turn into users.
+
+### What this means for the next lever (action.md item 3)
+
+1. **Singular display name first (cheap, testable in 24 h).** Rename to
+   `SnapCode Studio — Code Screenshot & Code to Image` (or `… — Code Screenshot, Code to Image`), so the
+   exact string people type is in the title. Cost is one metadata upload through the publisher portal, no
+   review, and the same measurement script verifies it in a day. This is a stronger candidate than Open VSX
+   for the `code screenshot` problem, because the plural/singular evidence above points at the title.
+2. **Open VSX second.** No review gate, a second search surface (VSCodium, Gitpod, Theia users), but it
+   needs an Eclipse account/token and does not fix a title that does not match the query.
+3. **Do not spend more copy on this product.** Rank is not the binding constraint any more: `code to image`
+   is page 1, row 4, and 24 h brought no install and no rating. The 12-02 decision stands — judge by
+   2026-12-23~12-30 paid conversion, and free the time for LocaleProof (2호) meanwhile.
+
+`+7 d` re-measure still due **2026-12-10 22:56 KST** with the same script (`code screenshots` and
+`snapcode` were added to its default term list this round).
+
 ## Not done here
 
 - **Publishing v0.3.1** — done through the publisher portal on 2026-12-03 22:56 KST (see the published
