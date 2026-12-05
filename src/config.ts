@@ -24,7 +24,7 @@ export const PRODUCT = {
   priceLabel: '$9',
   priceNote: 'one-time',
   vendor: 'pixelforge-studio',
-  supportEmail: '',
+  supportEmail: 'rh9ak9dnj@gmail.com',
 } as const;
 
 export const POLAR_CONFIG: PolarConfig = {

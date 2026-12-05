@@ -118,7 +118,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.env.openExternal(vscode.Uri.parse(url));
     }),
     vscode.commands.registerCommand('snapcode.licenseStatus', async () => {
-      const description = await licenses.describe();
+      const description = `${await licenses.describe()}\nSupport: ${PRODUCT.supportEmail}`;
       const state = await licenses.peek();
       const actions = state.pro ? ['Deactivate on this device'] : ['Activate license key', 'Buy Pro'];
       const choice = await vscode.window.showInformationMessage(description, { modal: true }, ...actions);

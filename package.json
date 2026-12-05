@@ -2,7 +2,7 @@
   "name": "snapcode-studio",
   "displayName": "SnapCode Studio — Code Screenshots & Code to Image",
   "description": "Code screenshot from your selection in one shortcut: code to image as theme-accurate PNG/SVG/PDF, exact social sizes (all sizes at once is Pro). Renders locally — your code is never uploaded.",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "publisher": "pixelforge-studio",
   "license": "MIT",
   "repository": {
@@ -231,7 +231,57 @@
           "description": "Override the Polar API base URL (advanced, mainly for testing). Leave empty to use https://api.polar.sh."
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "snapcode.gettingStarted",
+        "title": "Get started with SnapCode Studio",
+        "description": "Turn any code selection into a share-ready image in one shortcut — without leaving VS Code.",
+        "steps": [
+          {
+            "id": "capture",
+            "title": "Capture a selection",
+            "description": "Select code and press Ctrl+Alt+S. The PNG is on your clipboard.",
+            "media": {
+              "markdown": "walkthroughs/01-capture.md",
+              "image": "media/screenshots/studio-panel.png",
+              "alt": "The SnapCode Studio panel with a rendered code snippet"
+            },
+            "completionEvents": [
+              "onCommand:snapcode.quickCopy",
+              "onCommand:snapcode.openStudio"
+            ]
+          },
+          {
+            "id": "style",
+            "title": "Style it in the studio",
+            "description": "Themes, backgrounds, frames and sizes — rendered exactly as your editor shows the code.",
+            "media": {
+              "markdown": "walkthroughs/02-style.md",
+              "image": "media/screenshots/studio-gradients.png",
+              "alt": "Background presets in the studio"
+            },
+            "completionEvents": [
+              "onCommand:snapcode.openStudio"
+            ]
+          },
+          {
+            "id": "export",
+            "title": "Export or share",
+            "description": "Copy, save a PNG, or unlock the feed sizes, SVG and PDF with Pro.",
+            "media": {
+              "markdown": "walkthroughs/03-export.md",
+              "image": "media/screenshots/studio-sizes.png",
+              "alt": "Exact social size presets"
+            },
+            "completionEvents": [
+              "onCommand:snapcode.buyPro",
+              "onCommand:snapcode.activateLicense"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs --production",

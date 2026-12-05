@@ -2,6 +2,19 @@
 
 All notable changes to SnapCode Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] — 2026-12-05
+
+An onboarding release. The product was complete enough to buy and nobody was reaching the first success — 74 Marketplace downloads, 1 install, 0 ratings, 0 sales.
+
+### Added
+
+- **Getting-started walkthrough** (`contributes.walkthroughs`). VS Code opens it on install: select code and press `Ctrl+Alt+S`, style it in the studio, export or unlock Pro. Each step links directly to its command, and the third step states what Pro adds and at what price.
+- **Support address** in the licence dialog (`SnapCode Studio: License Status`). It was an empty string before, so a free or paying user had no contact path inside the product.
+
+### Why
+
+With 74 downloads against 1 install, the binding constraint is the distance between install and the first exported image, not another feature. VS Code shows the walkthrough itself on install, so this needs no startup activation and no popup. The walkthrough files and command links are checked by `test/walkthrough.test.ts`, so a link to a command the manifest does not register fails the suite.
+
 ## [0.3.1] — 2026-12-03
 
 A discovery release. No feature, price or licence change — only the words the Marketplace search indexes.
