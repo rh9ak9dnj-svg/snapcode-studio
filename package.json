@@ -2,7 +2,7 @@
   "name": "snapcode-studio",
   "displayName": "SnapCode Studio — Code Screenshot & Code to Image",
   "description": "Code screenshot from your selection in one shortcut: code to image as theme-accurate PNG/SVG/PDF, exact social sizes (all sizes at once is Pro). Renders locally — your code is never uploaded.",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "pixelforge-studio",
   "license": "MIT",
   "repository": {

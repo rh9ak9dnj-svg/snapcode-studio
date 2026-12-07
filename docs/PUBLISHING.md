@@ -80,7 +80,7 @@ git push -u origin main
 
 ## 4. Before every release
 
-- [ ] `npm test` passes (142 tests).
+- [ ] `npm test` passes (147 tests).
 - [ ] `npx tsc --noEmit` is clean.
 - [ ] `npm run build` has no errors and prints `polar: organization=set`.
 - [ ] `npx @vscode/vsce package` succeeds and contains `dist/extension.js`,
