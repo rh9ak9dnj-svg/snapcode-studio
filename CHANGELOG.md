@@ -6,6 +6,10 @@ All notable changes to SnapCode Studio are documented here. The format follows [
 
 An onboarding release. The product was complete enough to buy and nobody was reaching the first success — 74 Marketplace downloads, 1 install, 0 ratings, 0 sales.
 
+### Changed
+
+- **Display name** now reads `SnapCode Studio — Code Screenshot & Code to Image` (singular *Screenshot*; was `… — Code Screenshots & Code to Image`). The Marketplace indexes the display name, and v0.3.1's name carried only the plural phrase: after the v0.3.1 re-measure, the singular query `code screenshot` did not appear in the top 100 while `code screenshots` ranked 2/50.
+
 ### Added
 
 - **Getting-started walkthrough** (`contributes.walkthroughs`). VS Code opens it on install: select code and press `Ctrl+Alt+S`, style it in the studio, export or unlock Pro. Each step links directly to its command, and the third step states what Pro adds and at what price.

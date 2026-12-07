@@ -1,4 +1,4 @@
-# SnapCode Studio — Code Screenshots
+# SnapCode Studio — Code Screenshot & Code to Image
 
 **A code card that looks designed — made inside VS Code, never uploaded.**
 
