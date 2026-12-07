@@ -63,7 +63,7 @@ Licences are handled by [Polar](https://polar.sh) with a license key. Activate, 
 | | |
 | --- | --- |
 | ![Bright gradient, macOS frame, large card](media/screenshots/studio-hero.png) | ![Exact social sizes](media/screenshots/studio-sizes.png) |
-| ![Six gradient backgrounds](media/screenshots/studio-gradients.png) | ![Transparent and custom-colour backgrounds](media/screenshots/studio-transparent.png) |
+| ![16 gradient backgrounds, six shown](media/screenshots/studio-gradients.png) | ![Transparent and custom-colour backgrounds](media/screenshots/studio-transparent.png) |
 
 The code in every image above is a real snapshot from the extension's own render pipeline with a real VS Code theme; the studio chrome is drawn from the actual panel.
 
@@ -159,11 +159,11 @@ If SnapCode saves you time, a one-line review on the Marketplace genuinely helps
 
 ```bash
 npm install
-npm test             # 142 tests: normalisation, tokenizer, themes, layout, SVG, Polar parsing,
+npm test             # 147 tests: normalisation, tokenizer, themes, layout, SVG, Polar parsing,
                      # size set and preset sharing, plus host-activation, licence-recovery and
                      # webview DOM tests against the real bundles
 npm run build        # esbuild bundles: dist/extension.js, media/studio.js and media/pdf.js
-npm run package      # build + npx @vscode/vsce package → snapcode-studio-0.3.0.vsix
+npm run package      # build + npx @vscode/vsce package → snapcode-studio-<version>.vsix
 ```
 
 Press <kbd>F5</kbd> in VS Code to launch an Extension Development Host.
