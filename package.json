@@ -288,6 +288,7 @@
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
+    "check:claims": "node scripts/check-claims.mjs",
     "screenshots": "tsx scripts/make-assets.ts",
     "package": "npm run build && npx @vscode/vsce package",
     "vscode:prepublish": "npm run build"

@@ -62,25 +62,45 @@ git push -u origin main
 1. Create a publisher at <https://marketplace.visualstudio.com/manage>.
    The `publisher` field in `package.json` is **pixelforge-studio** — change it
    to your real publisher id if it differs.
-2. Create a Personal Access Token (Marketplace → Manage scope) and sign in:
+2. **Publishing credential — PATs stopped working on 2026-12-01.** The official page
+   (`code.visualstudio.com/api/working-with-extensions/publishing-extension`) says:
+   *"On December 1, 2026, global Personal Access Tokens (PATs) in Azure DevOps are retired.
+   To keep publishing extensions, use secure automated publishing with federated identity
+   instead of PATs."* Every version up to v0.3.3 (2026-12-07) went out with
+   `npx @vscode/vsce login` + a PAT, so **v0.3.4 must not use that path**. Two ways that work:
 
-   ```bash
-   npx @vscode/vsce login <publisher-id>
-   ```
+   **(a) GitHub Actions + Trusted Publishing (recommended, no stored secret).**
+   `.github/workflows/publish.yml` is ready in this repository. One-time setup on the
+   Marketplace side (publisher owner login): `manage` → publisher `pixelforge-studio` →
+   **Trusted Publishing** → **Create** → policy name `Release workflow`, repository owner
+   `rh9ak9dnj-svg`, repository `snapcode-studio`, workflow `publish.yml`, environment empty.
+   Then add the three Polar values as repository secrets (`POLAR_ORGANIZATION_ID`,
+   `POLAR_CHECKOUT_URL`, `POLAR_LICENSE_BENEFIT_ID`) so the bundle keeps unlocking Pro.
+   Run it from Actions → *Publish (vsce)* → *Run workflow* (leave `dry_run` on for a
+   package-only run). The workflow tests, builds, checks that `polar: organization=set` is in
+   the build log, packages, and only then publishes with `vsce publish --oidc`.
 
-3. Publish:
+   **(b) Manual upload on the manage page.** Build the `.vsix` here (`npx @vscode/vsce package`)
+   and upload it in the Marketplace management UI, which authenticates with the browser session
+   instead of a PAT. Use this if the Trusted Publishing policy cannot be created right away.
+
+   Installing a `.vsix` by hand (`code --install-extension snapcode-studio-0.3.3.vsix`) still
+   works and needs no credential.
+3. Publish (either path above). For a local run without CI:
 
    ```bash
    npm test
    npm run build
-   npx @vscode/vsce publish
+   npx @vscode/vsce package     # produces the .vsix you upload
    ```
 
-   For a manual upload, use the `.vsix` produced by `npx @vscode/vsce package`.
+   A publish of any kind is an external release — 대표님 approval first.
 
 ## 4. Before every release
 
 - [ ] `npm test` passes (147 tests).
+- [ ] `npm run check:claims` passes — it runs the suite and compares every number the item page shows (test count, `.vsix` name, price, sizes, screenshots, keywords) against the build. Use `-- --fast` only when the suite ran a moment ago.
+- [ ] Credential is the OIDC workflow or the manage-page upload — **not a PAT** (retired 2026-12-01).
 - [ ] `npx tsc --noEmit` is clean.
 - [ ] `npm run build` has no errors and prints `polar: organization=set`.
 - [ ] `npx @vscode/vsce package` succeeds and contains `dist/extension.js`,

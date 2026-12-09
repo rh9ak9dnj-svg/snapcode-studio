@@ -2,6 +2,16 @@
 
 All notable changes to SnapCode Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] — 2026-12-09
+
+Release tooling only. Nothing in this section changes the extension, so the shipped version stays 0.3.3.
+
+### Added
+
+- **`npm run check:claims`** (`scripts/check-claims.mjs`) — a release gate that reads what the Marketplace item page shows and compares it to the build: the test count in the README against the suite's own `# pass` line, the `.vsix` name against `package.json`, the price and offline grace against `src/config.ts`, the four exact sizes against `RATIOS`, every referenced screenshot file on disk, the display-name search phrase, the 30-keyword limit, the support address and the walkthrough. `-- --fast` skips the test run.
+  - Why: v0.3.3 existed only because the item page was showing "142 tests" and `snapcode-studio-0.3.0.vsix`. Nothing checked those numbers, so a stale claim reached buyers. This makes that class of defect fail before packaging.
+- **`.github/workflows/publish.yml`** — publish through GitHub Actions with OIDC (`vsce publish --oidc`) instead of a Personal Access Token. Azure DevOps global PATs were retired on **2026-12-01** (official publishing page), and every release up to v0.3.3 was uploaded with `vsce login` + PAT, so the next upload would have failed at the credential step. The workflow runs the tests, builds with the Polar identifiers from repository secrets, asserts `polar: organization=set`, packages, and only publishes when `dry_run` is off.
+
 ## [0.3.3] — 2026-12-07
 
 A listing-copy release. No feature, price or licence change.
