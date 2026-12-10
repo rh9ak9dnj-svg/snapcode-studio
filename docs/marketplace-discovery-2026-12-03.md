@@ -198,6 +198,79 @@ visibility did not turn into users.
 `+7 d` re-measure still due **2026-12-10 22:56 KST** with the same script (`code screenshots` and
 `snapcode` were added to its default term list this round).
 
+## +7 d re-measure — 2026-12-10 23:02–23:07 KST (v0.3.1 publish +7 d; v0.3.3 live 3.5 d)
+
+Same endpoint and method as every round above: `scripts/marketplace-rank.py` (gallery `extensionquery`,
+filterType 10, **no product filter**, sortBy 0 relevance, pageSize 50). Two full runs three minutes apart
+returned **identical** positions, so the index is not churning. Terms that fell outside the 50 were
+re-queried with `pageSize 100`.
+
+### Search positions — unchanged from 12-07
+
+| Search term | 12-04 23:05 (+24 h) | 12-07 10:30 (v0.3.2 just live) | 12-07 16:20 (+6 h) | **12-10 23:05 (+7 d)** | vs 12-07 |
+|---|---|---|---|---|---|
+| `code screenshot` | not in the 100 | 2 / 50 | 2 / 50 | **2 / 50** | held |
+| `screenshot code` | not in the 100 | 1 / 50 | 1 / 50 | **1 / 50** | held |
+| `code to image` | 4 / 50 | 4 / 50 | 4 / 50 | **4 / 50** | held |
+| `code image` | 40 / 50 | 40 / 50 | 40 / 50 | **40 / 50** | held |
+| `code image generator` | 20 / 50 | 20 / 50 | — | **20 / 50** | held |
+| `code snippet image` | 15 / 50 | 15 / 50 | — | **15 / 50** | held |
+| `code screenshot generator` | — | 6 / 50 | 6 / 50 | **6 / 50** | held |
+| `beautiful code screenshot` | — | 12 / 50 | 12 / 50 | **12 / 50** | held |
+| `snapcode studio` | 1 / 50 | 1 / 50 | 1 / 50 | **1 / 50** | held |
+| `snapcode` | 5 / 9 | 5 / 9 | 5 / 9 | **5 / 9** | held |
+| `code screenshots` (**plural**) | 2 / 50 | not in the 100 | not in the 100 | **not in the 100** | held (still gone) |
+| `code snapshot` | not in the 50 | — | — | **not in the 100** | — |
+| `snippet image` | not in the 50 | — | — | **not in the 100** | — |
+
+The 12-07 and 12-09 columns were measured in the 48 h round and the v0.3.2 release check and recorded
+in the office agent file (`office/agents/doking3.json`), not in this document; they are copied here so the
+series is in one place. Nothing in the earlier sections of this file was changed.
+
+### Statistics — downloadCount 127–128, install 5
+
+Gallery `extensionquery` (filterType 7, `pixelforge-studio.snapcode-studio`, flags 914), three reads
+between 23:04 and 23:07:
+
+| Counter | 12-02 19:15 | 12-04 23:07 | 12-07 10:30 | 12-09 16:19 | **12-10 23:05** | Change 12-09 → 12-10 (31.8 h) |
+|---|---|---|---|---|---|---|
+| `downloadCount` | 27 | 74 | 83 | 124 | **127–128** (128, 127, 127) | **+3~4** |
+| `install` | — | 1 | 3 | 4 | **5** | **+1** |
+| ratings | 0 | 0 | 0 | 0 | **0** — public page: `Average rating: 0 out of 5`, no review count shown; API has no `ratingcount` field | 0 |
+| `weightedRating` | — | 4.44 (default for unrated) | 4.44 | 4.44 | 4.44 — **not** a rating signal | — |
+| Pro purchases ($9, Polar) | 0 | 0 | 0 | 0 | **0** (carried; this round has no Polar read path) | 0 |
+| `version` / `lastUpdated` | 0.3.1 | 0.3.1 | 0.3.3 | 0.3.3 | **0.3.3 / 2026-12-07T08:38:53.547Z** (17:38 KST) | no new release |
+
+Public item page read at 23:04: installs text **"5 installs"** (title: *unique installations, not
+including updates*) — same as the API `install`, so the two sources agree this round. The API
+`downloadCount` still wobbles by an edge cache (127 vs 128 within three minutes; on 12-07 it read 83/3
+and 97/4 on different edges), which is why the change is written as a range.
+
+### Reading
+
+1. **Rank is settled and the singular title works.** `code screenshot` 2 / `screenshot code` 1 have now
+   held through 3.5 days and three separate measurement sessions on v0.3.2/v0.3.3; the 12-07 numbers were
+   not churn. The plural (`code screenshots`) stays out of the 100 — the accepted cost of the rename.
+2. **The install counter moved for the first time since 12-07**: 3 (12-07 10:30) → 4 (12-09 16:19) →
+   **5**. One new unique install in 31.8 h on top of 3–4 more package fetches. Non-zero, but a single
+   install is not a trend.
+3. **Ten days in, the totals are still tiny**: 128 package fetches, 5 installs, 0 ratings, 0 purchases.
+   `downloadCount` over-counts (mirrors, scanners, our own vsix pulls), so the 128 is an upper bound on
+   interest, not a user count.
+4. **The visibility experiment is answered.** Page 1 row 4 for `code to image` and row 2 for
+   `code screenshot` sustained for a week produced 5 installs total and no rating. More copy or more rank
+   levers have no measured payoff left to test.
+
+### Recommendation for the 2026-12-23~12-30 decision
+
+- **Wind down rather than invest.** Keep the listing live and free (it costs nothing to keep, and 5 installs
+  with 0 complaints is harmless), but stop spending copy/rank time on it and keep Open VSX folded
+  (12-04 decision).
+- The 12-23~12-30 paid-conversion judgement stays the deciding point; the +1 install does not change the
+  expected outcome. If Pro purchases are still 0 then, record the product as *free portfolio piece, no
+  further marketing* in the decision log rather than deleting it.
+- No public listing change this round — nothing here justifies another metadata upload.
+
 ## Not done here
 
 - **Publishing v0.3.1** — done through the publisher portal on 2026-12-03 22:56 KST (see the published
