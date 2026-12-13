@@ -98,7 +98,7 @@ git push -u origin main
 
 ## 4. Before every release
 
-- [ ] `npm test` passes (147 tests).
+- [ ] `npm test` passes (148 tests).
 - [ ] `npm run check:claims` passes — it runs the suite and compares every number the item page shows (test count, `.vsix` name, price, sizes, screenshots, keywords) against the build. Use `-- --fast` only when the suite ran a moment ago.
 - [ ] Credential is the OIDC workflow or the manage-page upload — **not a PAT** (retired 2026-12-01).
 - [ ] `npx tsc --noEmit` is clean.

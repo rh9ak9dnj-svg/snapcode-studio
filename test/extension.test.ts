@@ -237,6 +237,27 @@ test('brand presets are saved to and deleted from globalState', async () => {
   assert.deepEqual(state.globalState.get('snapcode.studio.templates'), []);
 });
 
+test('preset ids stay unique in the same millisecond and survive a replace', async () => {
+  await state.commands.get('snapcode.openStudio')!();
+  await state.webviewMessageHandler!({ type: 'save-template', payload: { name: 'first', options: { frame: 'macos' } } });
+  await state.webviewMessageHandler!({ type: 'save-template', payload: { name: 'second', options: { frame: 'windows' } } });
+  const saved = state.globalState.get('snapcode.studio.templates') as { id: string; name: string }[];
+  assert.equal(saved.length, 2);
+  assert.notEqual(saved[0].id, saved[1].id, 'two presets saved back to back never share an id');
+
+  // Replacing by name updates the style but keeps the id, so a delete still finds the preset.
+  const before = saved.find((preset) => preset.name === 'first')!.id;
+  await state.webviewMessageHandler!({ type: 'save-template', payload: { name: 'FIRST', options: { frame: 'none' } } });
+  const after = state.globalState.get('snapcode.studio.templates') as { id: string; name: string; style: { frame?: string } }[];
+  assert.equal(after.filter((preset) => preset.name.toLowerCase() === 'first').length, 1);
+  assert.equal(after.find((preset) => preset.name === 'FIRST')!.id, before, 'the replaced preset keeps its id');
+  assert.equal(after.find((preset) => preset.name === 'FIRST')!.style.frame, 'none');
+
+  await state.webviewMessageHandler!({ type: 'delete-template', payload: { id: before } });
+  const left = state.globalState.get('snapcode.studio.templates') as { name: string }[];
+  assert.deepEqual(left.map((preset) => preset.name), ['second']);
+});
+
 test('the welcome message is shown once per install with the shortcut hint', async () => {
   state.infoMessages.length = 0;
   state.globalState.delete('snapcode.welcomeShown');

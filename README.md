@@ -159,7 +159,7 @@ If SnapCode saves you time, a one-line review on the Marketplace genuinely helps
 
 ```bash
 npm install
-npm test             # 147 tests: normalisation, tokenizer, themes, layout, SVG, Polar parsing,
+npm test             # 148 tests: normalisation, tokenizer, themes, layout, SVG, Polar parsing,
                      # size set and preset sharing, plus host-activation, licence-recovery and
                      # webview DOM tests against the real bundles
 npm run build        # esbuild bundles: dist/extension.js, media/studio.js and media/pdf.js

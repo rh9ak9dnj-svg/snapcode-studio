@@ -26,6 +26,9 @@ const LAST_OPTIONS_KEY = 'snapcode.studio.lastOptions';
 const TEMPLATES_KEY = 'snapcode.studio.templates';
 const MAX_TEMPLATES = 20;
 
+/** Monotonic suffix so two presets saved in the same millisecond never share an id. */
+let templateSeq = 0;
+
 /**
  * Settings a visitor's previous session may restore. Typography and spacing
  * (font, size, line height, padding, margin, line numbers) are deliberately
@@ -319,14 +322,20 @@ export class StudioPanel {
     const label = typeof name === 'string' ? name.trim().slice(0, 40) : '';
     if (!label) return undefined;
     const style = this.styleOf((options ?? {}) as Partial<RenderOptions>);
-    const existing = this.templates().filter(
+    const current = this.templates();
+    const same = current.find((template) => template.name.toLowerCase() === label.toLowerCase());
+    const existing = current.filter(
       (template) => template.name.toLowerCase() !== label.toLowerCase(),
     );
     const entry: TemplateEntry = {
-      id: `tpl_${Date.now().toString(36)}`,
+      // 2026-12-13: Date.now() is millisecond-granular, so two presets saved inside the same
+      // millisecond collided on id — deleting one then removed the other, or nothing. The counter
+      // keeps ids unique; reusing the id of the preset being replaced keeps its identity stable,
+      // so a delete issued for that preset (before the update) still finds it.
+      id: same?.id ?? `tpl_${Date.now().toString(36)}_${(templateSeq++).toString(36)}`,
       name: label,
       style,
-      createdAt: Date.now(),
+      createdAt: same?.createdAt ?? Date.now(),
     };
     const next = [entry, ...existing].slice(0, MAX_TEMPLATES);
     await this.context.globalState.update(TEMPLATES_KEY, next);

@@ -120,7 +120,12 @@ function createStudio(plan: { pro: boolean; licensingConfigured?: boolean; check
 
 test('the webview boots, signals ready and renders an SVG preview', async () => {
   const studio = createStudio({ pro: false });
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // Wait for the boot message instead of one macrotask: under load the module's init can
+  // finish after a 0ms timer, which used to fail this test and cascade through the file (1 in 6 runs).
+  const deadline = Date.now() + 5000;
+  while (!studio.posted.some((message) => message.type === 'ready') && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
   assert.ok(studio.posted.some((message) => message.type === 'ready'));
 
   studio.load();
