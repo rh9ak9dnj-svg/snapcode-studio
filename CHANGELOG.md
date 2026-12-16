@@ -2,9 +2,10 @@
 
 All notable changes to SnapCode Studio are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 2026-12-13
+## [0.3.4] — 2026-12-16
 
-Extension fix. The shipped Marketplace version stays 0.3.3; this goes out with the next upload.
+Extension fix, packaged and verified locally. The Marketplace upload is a separate, approved step:
+this build is the artifact to upload (see `docs/PUBLISHING.md`).
 
 ### Fixed
 
