@@ -32,8 +32,24 @@ export function buildBundles(organizationId = ''): BuiltBundles {
 
   const tmp = path.resolve('test', 'tmp');
   fs.mkdirSync(tmp, { recursive: true });
-  const extension = path.join(tmp, `extension-${key}.cjs`);
-  const webview = path.join(tmp, 'webview.js');
+  // One output file per test process: `node --test` runs the test files in
+  // parallel, and five of them call buildBundles() at load. Sharing
+  // test/tmp/webview.js meant one process could read the file while another was
+  // rewriting it (empty/partial bundle → whole file of tests failing under
+  // load: reproduced 12-24, 5 of 5 studio-extras tests). The pid keeps the
+  // builds apart; they are removed when the process exits.
+  const pid = process.pid;
+  const extension = path.join(tmp, `extension-${key}-${pid}.cjs`);
+  const webview = path.join(tmp, `webview-${pid}.js`);
+  process.once('exit', () => {
+    for (const file of [extension, webview]) {
+      try {
+        fs.rmSync(file, { force: true });
+      } catch {
+        /* best effort: test/tmp is ignored */
+      }
+    }
+  });
 
   buildSync({
     entryPoints: ['src/extension.ts'],
