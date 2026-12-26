@@ -9,6 +9,7 @@ this build is the artifact to upload (see `docs/PUBLISHING.md`).
 
 ### Fixed
 
+- **The 0.3.4 package shipped `.github/workflows/publish.yml` to buyers.** `.vscodeignore` did not list `.github/**`, and that file was created for this release, so the vsix carried `extension/.github/workflows/publish.yml` (3,078 bytes of CI workflow with its comments and secret names). It is excluded now, the artifact was repackaged (21 → 20 files; the 3,078-byte workflow is gone), and `npm run check:claims` reads the vsix central directory and fails if a package carries `.github`, `.env` or `node_modules`, or a `dist/extension.js` that is not the current build.
 - **Two brand presets saved in the same millisecond shared one id.** `saveTemplate` built the id from `Date.now()` alone, so a quick second save (or a save that replaced a preset immediately after) produced the same id: deleting one preset could remove the other, or nothing at all. Ids now carry a monotonic suffix, and replacing a preset by name **keeps its id** so a delete issued for it still finds it. Found because `brand presets are saved to and deleted from globalState` failed in 4 of 10 runs (`test/extension.test.ts:208`).
 - **A test that waited one macrotask for the webview's `ready` message** failed under CPU load and took 14 tests in `test/webview.test.ts` down with it (1 run in 6). It now polls for up to 5 s. **Suite: 147 → 148 tests** (new regression test for the id fix), 8 consecutive green runs where the old code failed 4 in 10.
 

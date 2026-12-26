@@ -13,7 +13,7 @@
  * Exits 1 with a list of every mismatch. Read-only: it never writes into the package.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -101,6 +101,52 @@ check(pkg.galleryBanner?.color && pkg.galleryBanner?.theme, 'package.json sets g
 check((pkg.keywords?.length ?? 0) <= 30, `keywords within the Marketplace limit of 30 (has ${pkg.keywords?.length ?? 0})`);
 check(Boolean(pkg.supportEmail) || Boolean(config.includes('supportEmail')), 'a support address ships with the extension');
 check(Boolean(pkg.contributes?.walkthroughs?.length), 'the getting-started walkthrough is in the manifest');
+
+// 7. Packaged artifact hygiene ---------------------------------------------------------
+// v0.3.4 was the first package built after .github/workflows/publish.yml existed, and
+// .vscodeignore did not exclude it: the vsix carried extension/.github/workflows/publish.yml
+// (3 KB of CI workflow, with its comments and secret names) to every buyer. The README
+// checks above only look at the repository, so nothing could see what shipped.
+/** List a zip's central directory (name + uncompressed size) without inflating anything. */
+function zipDirectory(path) {
+  const buf = readFileSync(path);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i -= 1) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('not a zip archive');
+  const count = buf.readUInt16LE(eocd + 10);
+  let offset = buf.readUInt32LE(eocd + 16);
+  const entries = [];
+  for (let i = 0; i < count; i += 1) {
+    if (buf.readUInt32LE(offset) !== 0x02014b50) throw new Error('bad central directory');
+    const nameLen = buf.readUInt16LE(offset + 28);
+    const extraLen = buf.readUInt16LE(offset + 30);
+    const commentLen = buf.readUInt16LE(offset + 32);
+    entries.push({
+      name: buf.toString('utf8', offset + 46, offset + 46 + nameLen),
+      size: buf.readUInt32LE(offset + 24),
+    });
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+const vsixPath = resolve(root, `snapcode-studio-${pkg.version}.vsix`);
+if (existsSync(vsixPath)) {
+  const entries = zipDirectory(vsixPath);
+  const leaked = entries.filter((e) => /\.github|(^|\/)\.env($|\.)|node_modules/.test(e.name));
+  check(leaked.length === 0, `vsix ships no .github/.env/node_modules (found: ${leaked.map((e) => e.name).join(', ') || 'none'})`);
+  const shipped = entries.find((e) => e.name === 'extension/dist/extension.js');
+  const built = statSync(resolve(root, 'dist/extension.js')).size;
+  check(Boolean(shipped) && shipped.size === built, `vsix dist/extension.js is the current build (${shipped?.size} vs ${built} bytes)`);
+  check(entries.some((e) => e.name === 'extension/readme.md'), 'vsix carries the README the item page renders');
+} else {
+  ok.push(`snapcode-studio-${pkg.version}.vsix not packaged yet — artifact checks skipped`);
+}
 
 // Report -----------------------------------------------------------------------------
 for (const line of ok) console.log(`  ok   ${line}`);
